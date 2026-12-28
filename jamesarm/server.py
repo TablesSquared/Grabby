@@ -1,0 +1,170 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field, FiniteFloat
+from starlette.concurrency import run_in_threadpool
+
+MAX_AUDIO = 5 * 1024 * 1024
+INDEX = Path(__file__).with_name("static") / "index.html"
+SIMPLE = {
+    "confirm": "confirm",
+    "cancel": "cancel",
+    "enable": "enable",
+    "disable": "disable",
+    "home": "home",
+    "calib_photo": "calib_photo",
+    "calib_lens": "calib_lens",
+    "calib_table": "calib_table",
+    "calib_robot": "calib_robot",
+    "calib_clear_photos": "calib_clear_photos",
+}
+
+
+class Text(BaseModel):
+    text: str = Field(max_length=500)
+
+
+class Step(BaseModel):
+    axis: Literal["x", "y", "z", "r"]
+    amount: FiniteFloat
+
+
+class Goto(BaseModel):
+    x: FiniteFloat
+    y: FiniteFloat
+    z: FiniteFloat
+    r: FiniteFloat
+
+
+class Speed(BaseModel):
+    percent: FiniteFloat = Field(ge=1, le=100)
+
+
+class Hand(BaseModel):
+    closed: FiniteFloat = Field(ge=0, le=1)
+
+
+class Marker(BaseModel):
+    marker: str = Field(max_length=20)
+
+
+def create_app(core, host: str | None = None) -> FastAPI:
+    host = host or getattr(core, "cfg", {}).get("panel", {}).get("host")
+    allowed = {"localhost", "127.0.0.1", host} - {None}
+    page = INDEX.read_text(encoding="utf-8")
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    # [cheesecake] Stop has its own threads, so a full threadpool cannot delay it
+    stopper = ThreadPoolExecutor(max_workers=4, thread_name_prefix="stop")
+
+    def error(status, message):
+        return JSONResponse({"error": message}, status)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        name, sep, port = request.headers.get("host", "").rpartition(":")
+        if not (sep and port.isdigit()):
+            name = request.headers.get("host", "")
+        if name.lower() not in allowed:
+            return error(403, "Host not allowed")
+        if request.method == "POST" and request.headers.get("x-jamesarm") != "1":
+            return error(403, "Missing X-JamesArm header")
+        try:
+            response = await call_next(request)
+        except Exception as e:
+            response = error(400, str(e) or type(e).__name__)
+        # [cheesecake] No framing, or another site could trick clicks onto the buttons
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        first = exc.errors()[0]
+        where = ".".join(str(p) for p in first["loc"][1:]) or "body"
+        return error(400, f"{where}: {first['msg']}")
+
+    @app.get("/")
+    async def index():
+        return HTMLResponse(page)
+
+    @app.get("/api/status")
+    def status():
+        return core.status()
+
+    @app.get("/api/frame.jpg")
+    def frame():
+        data = core.jpeg()
+        if data is None:
+            return error(503, "No camera image")
+        return Response(data, media_type="image/jpeg")
+
+    @app.post("/api/stop")
+    async def stop():
+        await asyncio.get_running_loop().run_in_executor(stopper, core.stop)
+        return {"ok": True}
+
+    def simple(method):
+        def endpoint():
+            getattr(core, method)()
+            return {"ok": True}
+
+        return endpoint
+
+    for action, method in SIMPLE.items():
+        app.post(f"/api/{action}")(simple(method))
+
+    @app.post("/api/command")
+    def command(body: Text):
+        return {"reply": core.command(body.text)}
+
+    @app.post("/api/step")
+    def step(body: Step):
+        core.step(body.axis, body.amount)
+        return {"ok": True}
+
+    @app.post("/api/goto")
+    def goto(body: Goto):
+        core.goto(body.x, body.y, body.z, body.r)
+        return {"ok": True}
+
+    @app.post("/api/set_speed")
+    def set_speed(body: Speed):
+        core.set_speed(int(body.percent))
+        return {"ok": True}
+
+    @app.post("/api/hand")
+    def hand(body: Hand):
+        core.hand(body.closed)
+        return {"ok": True}
+
+    @app.post("/api/calib_touch")
+    def calib_touch(body: Marker):
+        core.calib_touch(body.marker)
+        return {"ok": True}
+
+    def heard(audio):
+        text = core.transcribe(audio)
+        return {"text": text, "reply": core.command(text) if text.strip() else "I heard nothing"}
+
+    @app.post("/api/voice")
+    async def voice(request: Request):
+        audio = bytearray()
+        async for chunk in request.stream():
+            audio += chunk
+            if len(audio) > MAX_AUDIO:
+                raise HTTPException(413, "Recording is larger than 5 MB")
+        if not audio:
+            raise HTTPException(400, "Empty recording")
+        return await run_in_threadpool(heard, bytes(audio))
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, exc):
+        return error(exc.status_code, exc.detail)
+
+    return app

@@ -1,0 +1,64 @@
+# [cheesecake] Units: mm and degrees. Robot frame = MG400 base, table frame = marker layout.
+data_dir: data
+
+arm:
+  backend: sim            # sim | tcp (direct LAN) | ros (HarvestX driver)
+  ip: 192.168.1.6
+  speed: 20               # % speed, keep <=20 until Verify passes
+  # [cheesecake] With ros, the driver e-stops any single move that takes over 10 s
+  load_kg: 0.5            # hand + mount mass, measure it
+  # [cheesecake] Safety box for the FLANGE, set these for the real table
+  workspace: {x: [120, 440], y: [-330, 330], z: [-60, 230]}
+  # [cheesecake] Home must be out of the camera's view of the table
+  home: [210, 250, 130, 0]
+  bin: [200, -260, 120, 0]
+
+hand:
+  backend: sim            # sim | inspire (RH56 on RS485, unconfirmed)
+  port: COM5              # /dev/ttyUSB0 on Linux
+  baud: 115200
+  id: 1
+  speed: 300              # 0-1000
+  force_g: 300            # grip force limit, 0-1000
+  thumb_turn: 0           # 0-1000, tune so the thumb faces the fingers
+  length: 175             # flange to grasp point, along Z
+  offset: [0, 0]          # grasp point from flange centre at R=0
+  yaw_offset: 0           # add if the fingers do not close along X at R=0
+  max_width: 80           # widest object the hand can take
+  finger_depth: 40        # how far fingers reach down past the object top
+  clearance: 8            # lowest grasp point above the table
+  settle_s: 1.0           # wait for the fingers
+
+camera:
+  backend: sim            # sim | usb
+  index: 0
+  width: 1280
+  height: 720
+  focus: 0                # fixed focus, autofocus is turned off
+
+table:
+  dictionary: DICT_4X4_50
+  marker_size: 45
+  # [cheesecake] Marker centres. Seen from above: X right, Y away from you
+  markers: {0: [0, 0], 1: [400, 0], 2: [400, 200], 3: [0, 200]}
+  pointer_length: 175     # flange to pointer tip when touching markers
+
+charuco: {squares: [9, 6], square: 28, marker: 21, dictionary: DICT_5X5_100}
+
+locate:
+  backend: color          # color (test only) | locateanything
+  model: nvidia/LocateAnything-3B
+  four_bit: true          # needed on 8 GB VRAM
+
+depth:
+  backend: sim            # sim | model | fixed
+  model: depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf
+  fixed_height: 40
+  max_height: 150
+
+pick:
+  travel_z: 150           # flange height when crossing the table
+  confirm: true           # ask before moving
+
+voice: {model: small.en, device: cpu}
+panel: {host: 127.0.0.1, port: 8420}
