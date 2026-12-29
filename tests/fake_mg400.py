@@ -30,6 +30,9 @@ class FakeMG400:
         self.mm_per_s = 250.0
         self.start_delay = 0.05
         self.reject = {}  # [cheesecake] command name -> error code
+        self.slow = {}  # [cheesecake] command name -> seconds before the reply
+        self.single = False  # [cheesecake] like the real arm: one dashboard client, others are hung up on
+        self._serving = 0
         self.chunk = 0  # [cheesecake] split replies into pieces of this many bytes
         self.commands = []  # [cheesecake] (port name, command text)
         self._clients = []
@@ -82,6 +85,11 @@ class FakeMG400:
 
     def _serve(self, client, name):
         buf = b""
+        with self.lock:
+            if name == "dashboard" and self.single and self._serving:
+                client.close()
+                return
+            self._serving += name == "dashboard"
         try:
             while data := client.recv(4096):
                 buf += data
@@ -90,10 +98,14 @@ class FakeMG400:
                     self._reply(client, name, m)
         except OSError:
             pass
+        finally:
+            with self.lock:
+                self._serving -= name == "dashboard"
 
     def _reply(self, client, port, match):
         text = match.group(0).decode().strip()
         cmd, args = match.group(1).decode(), match.group(2).decode()
+        time.sleep(self.slow.get(cmd, 0))
         with self.lock:
             self.commands.append((port, text))
             self._update()
@@ -139,6 +151,9 @@ class FakeMG400:
             if self.mode in (7, 11):
                 self.mode = 5
         elif cmd == "ClearError":
+            # [cheesecake] The real arm keeps a collision until its settings port clears it
+            if self.errors == [-2]:
+                return 0, ""
             self.errors = []
             if self.mode == 9:
                 self.mode = 4

@@ -1,0 +1,6 @@
+# [cheesecake] Everything real. The arm and hand MOVE: stay beside the emergency stop
+arm: {backend: tcp, speed: 25}
+hand: {backend: brainco}
+camera: {backend: usb, index: 1, name: LifeCam}
+locate: {backend: owl}
+depth: {backend: model}

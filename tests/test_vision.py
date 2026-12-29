@@ -4,7 +4,7 @@ import pytest
 
 from jamesarm import calib
 from jamesarm.grasp import GraspError, plan
-from jamesarm.locate import ColorLocator
+from jamesarm.locate import ColorLocator, LocateAnything
 from jamesarm.sim import SimWorld
 
 
@@ -75,6 +75,15 @@ def test_plan_finds_position_height_and_width(cfg, name):
     narrow = o["yaw"] + (0 if o["size"][0] <= o["size"][1] else 90) - 90
     if o["size"][0] != o["size"][1]:
         assert abs((t.yaw - narrow + 90) % 180 - 90) < 5
+
+
+def test_scan_reads_every_box_of_the_model_answer(cfg):
+    m, asked = LocateAnything(cfg), []
+    answer = "<ref>cat</ref><box><8><112><494><988></box><box><539><52><998><775></box><ref>remote control</ref><box><62><152><273><244></box><ref>bottle</ref><box>None</box>"
+    m.ask = lambda img, items, tokens: asked.append(items) or (answer if "cat" in items else "<ref>pen</ref><box>None</box>")
+    found = m.find_all(np.zeros((480, 640, 3), np.uint8), ["cat", "remote control", "bottle", "a", "b", "pen"])
+    assert [f[0] for f in found] == ["cat", "cat", "remote control"] and found[0][1] == (5, 53, 316, 474)
+    assert [len(a) for a in asked] == [5, 1]
 
 
 def test_too_wide_is_refused(cfg):

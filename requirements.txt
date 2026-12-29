@@ -12,10 +12,13 @@ lmdb==3.0.0
 # [cheesecake] faster-whisper 1.2.1 breaks on av 19
 av==16.1.0
 opencv-contrib-python==5.1.0.95
+cv2-enumerate-cameras==1.4.0
 numpy==2.2.6
+scipy==1.18.1
 pillow==13.0.0
 fastapi==0.169.1
 uvicorn==0.58.0
+bc-stark-sdk==1.1.9
 pyserial==3.5
 PyYAML==6.0.5
 pytest==9.2.0

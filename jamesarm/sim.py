@@ -9,6 +9,8 @@ COLORS = {"red": (40, 40, 200), "blue": (190, 90, 30), "green": (60, 150, 50), "
 class SimWorld:
     """Fake table, camera and objects. Objects follow the hand when it closes on them."""
 
+    show_markers = True
+
     def __init__(self, cfg, seed=0):
         self.cfg = cfg
         c = cfg["camera"]
@@ -65,16 +67,20 @@ class SimWorld:
         w, d, h = o["size"]
         a = np.radians(o["yaw"])
         R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
-        flat = np.array([[-w, -d], [w, -d], [w, d], [-w, d]]) / 2 @ R.T + o["pos"][:2]
-        z = o["pos"][2]
-        return np.r_[np.c_[flat, np.full(4, z)], np.c_[flat, np.full(4, z + h)]]
+        flat = np.array([[-w, -d], [w, -d], [w, d], [-w, d]]) / 2
+        if o.get("round"):
+            ring = np.linspace(0, 2 * np.pi, 32, endpoint=False)
+            flat = np.c_[np.cos(ring) * w, np.sin(ring) * d] / 2
+        flat = flat @ R.T + o["pos"][:2]
+        n, z = len(flat), o["pos"][2]
+        return np.r_[np.c_[flat, np.full(n, z)], np.c_[flat, np.full(n, z + h)]]
 
     def _render(self):
         W, H = self.size
         img = np.full((H, W, 3), (165, 175, 180), np.uint8)
         s = self.cfg["table"]["marker_size"]
         d = _dict(self.cfg["table"]["dictionary"])
-        for i, c in marker_layout(self.cfg).items():
+        for i, c in marker_layout(self.cfg).items() if self.show_markers else ():
             m = cv2.copyMakeBorder(cv2.aruco.generateImageMarker(d, i, 240), 60, 60, 60, 60, cv2.BORDER_CONSTANT, value=255)
             k = s / 2 * 360 / 240
             quad = self.view.to_pixel(c + np.array([[-k, k, 0], [k, k, 0], [k, -k, 0], [-k, -k, 0]]))
@@ -89,8 +95,8 @@ class SimWorld:
             px = self.view.to_pixel(c).astype(np.int32)
             col = np.array(COLORS[name])
             cv2.fillConvexPoly(img, cv2.convexHull(px), (col * 0.6).tolist())
-            cv2.fillConvexPoly(img, px[4:], col.tolist())
-            top_depth = float((self.view.R @ c[4:].mean(0) + self.view.tvec)[2])
+            cv2.fillConvexPoly(img, px[len(px) // 2 :], col.tolist())
+            top_depth = float((self.view.R @ c[len(c) // 2 :].mean(0) + self.view.tvec)[2])
             cv2.fillConvexPoly(depth, cv2.convexHull(px), top_depth)
         return img, depth
 

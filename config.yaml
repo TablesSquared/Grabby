@@ -1,12 +1,16 @@
 # [cheesecake] Units: mm and degrees. Robot frame = MG400 base, table frame = marker layout.
 data_dir: data
+log_dir: logs            # one text file per run
 
 arm:
   backend: sim            # sim | tcp (direct LAN) | ros (HarvestX driver)
   ip: 192.168.1.6
   speed: 20               # % speed, keep <=20 until Verify passes
+  touch_speed: 10         # % speed at most while the hand is next to the item: slide, press, test lift
   # [cheesecake] With ros, the driver e-stops any single move that takes over 10 s
-  load_kg: 0.5            # hand + mount mass, measure it
+  accel: 20               # % acceleration, low so a stop does not feel like a hit
+  collision_level: null   # 1 least to 5 most sensitive to a hit, null = as set in the arm
+  load_kg: 0              # 0 = the load stored in the arm. 0.5 gave alarm 105 (servo on failed)
   # [cheesecake] Safety box for the FLANGE, set these for the real table
   workspace: {x: [120, 440], y: [-330, 330], z: [-60, 230]}
   # [cheesecake] Home must be out of the camera's view of the table
@@ -14,27 +18,38 @@ arm:
   bin: [200, -260, 120, 0]
 
 hand:
-  backend: sim            # sim | inspire (RH56 on RS485, unconfirmed)
+  backend: sim            # sim | brainco (Revo 2)
   port: COM5              # /dev/ttyUSB0 on Linux
-  baud: 115200
-  id: 1
-  speed: 300              # 0-1000
-  force_g: 300            # grip force limit, 0-1000
-  thumb_turn: 0           # 0-1000, tune so the thumb faces the fingers
+  baud: 460800
+  id: 127                 # 126 left hand, 127 right hand
+  speed: 300              # 1-1000
+  thumb_turn: 400         # 0-1000, tune so the thumb faces the fingers
   length: 175             # flange to grasp point, along Z
   offset: [0, 0]          # grasp point from flange centre at R=0
   yaw_offset: 0           # add if the fingers do not close along X at R=0
   max_width: 80           # widest object the hand can take
   finger_depth: 40        # how far fingers reach down past the object top
   clearance: 8            # lowest grasp point above the table
-  settle_s: 1.0           # wait for the fingers
+  grip_n: 0.5             # soft grip: force per fingertip, newtons
+  grip_current: 400       # soft grip: motor load that also counts as contact
+  # [cheesecake] Grips by item width, mm: thumb bend, thumb turn, index, middle, ring, little. Tuned on BrainCo's model, not on the real hand
+  grips:
+    small: {from: 0, to: 30, pose: [0, 900, 300, 380, 0, 0]}
+    medium: {from: 30, to: 48, pose: [0, 900, 170, 230, 0, 0]}
+    # [cheesecake] wrap: item rests on the palm, thumb turns round it, then index, middle and thumb push until it stops them. The pose is where Q's can stopped them
+    large: {from: 48, to: 80, pose: [50, 1000, 480, 570, 0, 0], wrap: true, pinch: [0, 900, 100, 160, 0, 0]}
+  # [cheesecake] Sideways mount, wrist centre from the flange face: mm, then degrees. Set it on the test page
+  mount: {forward: 34, side: 0, up: 62, tilt: 0, turn: 0, roll: 0}
+  settle_s: 0.5           # wait before checking that the fingers are still
 
 camera:
   backend: sim            # sim | usb
   index: 0
+  name: ""              # part of the camera's name, found at any number. Empty = use index
   width: 1280
   height: 720
   focus: 0                # fixed focus, autofocus is turned off
+  fov: 73                 # diagonal degrees, only for estimates before the lens is calibrated
 
 table:
   dictionary: DICT_4X4_50
@@ -43,11 +58,23 @@ table:
   markers: {0: [0, 0], 1: [400, 0], 2: [400, 200], 3: [0, 200]}
   pointer_length: 175     # flange to pointer tip when touching markers
 
+# [cheesecake] The fixed setup, mm from the centre of the robot base: X forward, Y to its left, Z up from the table
+setup:
+  origin: [375, 200]      # marker 0. Table X runs to the robot's right, table Y away from it
+  table_z: -231           # table top in the arm's own Z
+  camera: [475, 0, 750]   # straight above the middle of the item area, long side across
+  bin: [285, -365]
+
 charuco: {squares: [9, 6], square: 28, marker: 21, dictionary: DICT_5X5_100}
 
 locate:
-  backend: color          # color (test only) | locateanything
+  backend: color          # color (test only) | owl | locateanything
+  owl_model: google/owlv2-large-patch14-ensemble
+  confidence: 0.15        # owl: how sure it must be
+  min_size: 12            # owl: smallest box side, pixels
   model: nvidia/LocateAnything-3B
+  # [cheesecake] What Scan looks for, can be changed on the panel
+  items: [cup, bottle, can, box, pen, phone]
   four_bit: true          # needed on 8 GB VRAM
 
 depth:
@@ -60,5 +87,29 @@ pick:
   travel_z: 150           # flange height when crossing the table
   confirm: true           # ask before moving
 
+# [cheesecake] Look once, map, plan, then move: python -m jamesarm experimental
+experimental:
+  tool_below: 28          # suction cup below the flange, 0 once it is taken off
+  clearance: 20           # table barrier: lowest part of the hand above the table. A slider in Debug
+  gap: 3                  # mm between palm and item before closing. Also a slider in the planned moves
+  hold: true              # keep holding after the lift. false = put it down in the bin
+  grab: 1                 # items 48 mm and wider: 1 = against the palm, 0 = pinched with the fingertips (grips: pinch). Also on the page
+  check_hold: 1           # after closing, test if the hand holds the item, open and try again if not. 0 = never open by itself. Also a tick box on the page
+  scans: 5                # pictures taken at every look beside the item
+  grip_up: 0              # hold items this much higher, mm. A slider in Debug
+  slide: 40               # sideways move onto the item
+  margin: 8               # free space around the hand on the map
+  travel_z: 50            # flange height when crossing the table
+  bin_height: 60
+  max_height: 220
+  table_tolerance: 10     # colour difference from bare table that counts as an object
+  smallest: 60            # pixels, smaller spots are ignored
+  max_age_s: 120          # an older picture is refused
+  look_s: 0.8             # wait at each spot before looking
+  aim_s: 0.5              # the same for the looks during a pick
+  sim_z_min: -200         # simulated arm only. The real limit is arm.workspace
+
 voice: {model: small.en, device: cpu}
+# [cheesecake] Understands free speech, runs in Ollama on the CPU. Plain commands work without it
+agent: {url: http://127.0.0.1:11434, model: qwen2.5:3b, timeout_s: 60}
 panel: {host: 127.0.0.1, port: 8420}

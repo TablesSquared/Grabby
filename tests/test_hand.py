@@ -1,48 +1,84 @@
+from types import SimpleNamespace
+
 import pytest
 
-from jamesarm.hand import HandError, InspireHand
+from jamesarm.hand import BrainCoHand, HandError
 
 
-class FakePort:
-    """Answers like an RH56 register map."""
+class FakeRevo2:
+    def __init__(self, blocked_at=1000):
+        self.pos, self.blocked, self.sent = [399, 399, 0, 0, 0, 0], blocked_at, []
 
-    def __init__(self, blocked_at=None):
-        self.reg, self.out, self.blocked = {}, b"", blocked_at
+    async def get_device_info(self, id):
+        return SimpleNamespace(hardware_type="Revo2Touch")
 
-    def reset_input_buffer(self):
-        self.out = b""
+    async def get_finger_positions(self, id):
+        assert id == 127
+        return self.pos
 
-    def write(self, q):
-        assert q[:2] == b"\xeb\x90" and q[-1] == sum(q[2:-1]) & 255 and q[3] == len(q) - 5
-        addr = q[5] | q[6] << 8
-        if q[4] == 0x12:
-            self.reg[addr] = q[7:-1]
-            data = b"\x01"
-        else:
-            data = self.reg.get(1486, bytes(12))
-            if self.blocked:
-                data = self.blocked.to_bytes(2, "little") * 6
-        body = bytes([q[2], len(data) + 3, q[4], q[5], q[6]]) + data
-        self.out = b"\x90\xeb" + body + bytes([sum(body) & 255])
-
-    def read(self, n):
-        return self.out[:n]
+    async def set_finger_positions_and_speeds(self, id, positions, speeds):
+        assert id == 127 and len(positions) == len(speeds) == 6
+        assert all(0 <= p <= 1000 for p in positions) and all(1 <= s <= 1000 for s in speeds)
+        self.sent.append(positions)
+        self.pos = [min(p, self.blocked) for p in positions]
 
 
-def test_open_close_and_grip_check(cfg):
-    h = InspireHand(cfg, FakePort())
+@pytest.fixture
+def hand(cfg):
+    cfg["hand"]["settle_s"] = 0
+    return lambda **k: BrainCoHand(cfg, FakeRevo2(**k))
+
+
+def test_connecting_does_not_move(hand):
+    assert hand().client.sent == []
+
+
+def test_open_close_and_grip_check(hand, cfg):
+    turn = cfg["hand"]["thumb_turn"]
+    h = hand()
     h.set(0)
-    assert h.angles()[:5] == (1000,) * 5
+    assert h.positions() == [0, turn, 0, 0, 0, 0]
     h.set(1)
-    assert h.angles()[:5] == (0,) * 5
+    assert h.positions() == [1000, turn, 1000, 1000, 1000, 1000]
     assert h.holding() is False
-    h = InspireHand(cfg, FakePort(blocked_at=400))
+    h = hand(blocked_at=600)
     h.set(1)
     assert h.holding() is True
 
 
-def test_silent_hand(cfg):
-    p = FakePort()
-    p.write = lambda q: None
+def test_stop_holds_position(hand):
+    h = hand(blocked_at=600)
+    h.set(1)
+    h.stop()
+    assert h.client.sent[-1] == h.positions()
+
+
+def test_silent_hand(hand):
+    h = hand()
+
+    async def fail(*a):
+        raise RuntimeError("timeout")
+
+    h.client.set_finger_positions_and_speeds = fail
     with pytest.raises(HandError, match="did not answer"):
-        InspireHand(cfg, p).set(1)
+        h.set(1)
+
+
+def test_waits_for_slow_fingers(hand):
+    h = hand()
+
+    async def slow(id):
+        h.client.now = min(1000, getattr(h.client, "now", 0) + 200)
+        return [h.client.now] * 6
+
+    h.client.get_finger_positions = slow
+    h.set(1)
+    assert h.holding() is False
+
+
+def test_wrong_scale_is_refused(hand):
+    h = hand()
+    h.client.pos = [3990, 3990, 0, 0, 0, 0]
+    with pytest.raises(HandError, match="impossible"):
+        h.stop()
+    assert h.client.sent == []

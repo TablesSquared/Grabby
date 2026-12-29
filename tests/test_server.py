@@ -51,6 +51,10 @@ class StubCore:
         self.note("command", text)
         return "OK: " + text
 
+    def chat(self, text):
+        self.note("chat", text)
+        return "OK: " + text
+
     def confirm(self):
         self.note("confirm")
         self.state = "idle"
@@ -69,6 +73,10 @@ class StubCore:
 
     def disable(self):
         self.note("disable")
+        self.enabled = False
+
+    def reset(self):
+        self.note("reset")
         self.enabled = False
 
     def home(self):
@@ -91,6 +99,9 @@ class StubCore:
     def hand(self, closed):
         self.note("hand", closed)
         self.closed = closed
+
+    def scan(self, items):
+        self.note("scan", items)
 
     def calib_photo(self):
         self.note("calib_photo")
@@ -137,7 +148,7 @@ def test_page_and_status(client):
     assert page.status_code == 200 and "JamesArm" in page.text
     assert page.headers["x-frame-options"] == "DENY"
     assert client.get("/api/status").json()["arm_backend"] == "sim"
-    for path in ("/static/index.html", "/server.py", "/openapi.json", "/docs"):
+    for path in ("/server.py", "/openapi.json", "/docs"):
         assert client.get(path).status_code == 404
 
 
@@ -217,7 +228,7 @@ def test_stop_while_threadpool_is_full(client, core):
 def test_voice(client, core):
     res = client.post("/api/voice", content=b"audio", headers=HEADERS)
     assert res.json() == {"text": "open hand", "reply": "OK: open hand"}
-    assert core.calls == [("transcribe", 5), ("command", "open hand")]
+    assert core.calls == [("transcribe", 5), ("chat", "open hand")]
 
 
 def test_voice_too_large(client, core):

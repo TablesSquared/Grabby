@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>JamesArm test</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f3; --panel: #fff; --text: #1c1c1c; --muted: #5f5f5f; --line: #cfcfcc;
+  --accent: #1f5fbf; --danger: #c4161c; --warn: #8a5300;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161616; --panel: #202020; --text: #e8e8e8; --muted: #a5a5a5; --line: #3c3c3c; --accent: #7aaaf0; --danger: #d9363c; --warn: #e0a94a; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+h1, h2 { font-size: 16px; margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, select { min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 4px 12px; cursor: pointer; }
+button:disabled, input:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input[type=range] { accent-color: var(--accent); min-height: 32px; width: 100%; min-width: 0; }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header p { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#stop { background: var(--danger); border-color: var(--danger); color: #fff; font-size: 20px; font-weight: 700; min-height: 48px; min-width: 130px; }
+.alert { margin: 0; padding: 8px 12px; background: var(--danger); color: #fff; font-weight: 600; }
+main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.state { font-weight: 600; }
+.bad { color: var(--danger); font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.warn { color: var(--warn); font-weight: 600; margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.joint { display: grid; grid-template-columns: 90px minmax(0, 1fr) 48px 170px; gap: 10px; align-items: center; }
+.muted { color: var(--muted); }
+.jog { display: grid; grid-template-columns: 1fr 100px 1fr; gap: 8px; align-items: center; text-align: center; }
+.speed { display: grid; grid-template-columns: 90px minmax(0, 1fr) 48px; gap: 10px; align-items: center; }
+#log { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; overflow-wrap: anywhere; }
+.wide { grid-column: 1 / -1; }
+.gripbox { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: center; }
+.gripbox > div { display: grid; gap: 12px; min-width: 0; }
+#view { position: relative; height: min(56vh, 520px); min-height: 320px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+#view canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+#viewnote { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 4px 8px; border-radius: 4px; background: var(--panel); }
+.force { display: grid; grid-template-columns: 60px minmax(0, 1fr) 60px 80px; gap: 10px; align-items: center; min-height: 26px; }
+.track { position: relative; height: 14px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); }
+.fill { height: 100%; width: 0; border-radius: 3px; background: var(--accent); }
+.fill.over { background: var(--danger); }
+.mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
+.mount { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 20px; }
+.mount label { display: grid; grid-template-columns: 72px minmax(0, 1fr) 56px; gap: 8px; align-items: center; }
+.mount output { text-align: right; }
+summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+@media (max-width: 800px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .gripbox { grid-template-columns: minmax(0, 1fr); }
+  .joint { grid-template-columns: 80px minmax(0, 1fr) 44px; }
+  .joint .read { grid-column: 2 / -1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>JamesArm test</h1>
+  <p id="reply" role="status"></p>
+  <button id="stop" type="button" title="Stop both (Esc)">Stop</button>
+</header>
+<p id="offline" class="alert" role="alert" hidden>No connection to the server. Controls are off.</p>
+<p id="stopfail" class="alert" role="alert" hidden></p>
+<main>
+  <section class="wide" aria-labelledby="gt">
+    <div class="row"><h2 id="gt">Robot and soft grip</h2><span id="gstate" class="state"></span></div>
+    <p id="terr" class="bad" hidden></p>
+    <div class="gripbox">
+      <div>
+        <div id="view" role="img" aria-label="Live 3D model of the arm and hand"><p id="viewnote">Loading 3D model</p></div>
+        <div class="row"><button data-view="robot">Whole robot</button><button data-view="hand">Hand</button><button data-view="top">Top</button><span class="muted">Drag to turn, scroll to zoom, right-drag to move</span></div>
+      </div>
+      <div>
+        <div id="forces" class="num"></div>
+        <label class="speed">Force limit<input id="limit" type="range" min="0.1" max="5" step="0.1"><output id="limitout" class="num"></output></label>
+        <div class="row"><button id="grip" class="primary">Grip</button><button id="release">Release</button><button id="zero_touch">Zero sensors</button></div>
+        <p id="gwhy" class="warn" role="status" hidden></p>
+        <p class="muted" style="margin:0">Each finger stops at the limit. Set Thumb turn first so the thumb faces the fingers.</p>
+      </div>
+    </div>
+    <details>
+      <summary>Hand position on the arm</summary>
+      <p class="muted" style="margin:0 0 8px">Move the sliders until the model matches the real hand, then save. Distances run from the centre of the arm's end plate to the wrist. Nothing moves on the robot.</p>
+      <div id="mount" class="mount num"></div>
+      <div class="row" style="margin-top:8px"><button id="mount_save" class="primary">Save</button><button id="mount_undo">Undo changes</button></div>
+    </details>
+  </section>
+  <section aria-labelledby="ht">
+    <div class="row"><h2 id="ht">Hand</h2><span id="hstate" class="state"></span></div>
+    <p id="herr" class="bad" hidden></p>
+    <div class="row">
+      <button id="connect_hand">Connect</button><button id="hand_enable">Enable</button><button id="hand_disable">Disable</button>
+      <button id="open">Open hand</button><button id="close">Close fingers, no limit</button>
+    </div>
+    <label class="speed">Speed<input id="hspeed" type="range" min="5" max="100" value="15"><output id="hspeedout" class="num">15%</output></label>
+    <div id="joints" class="num"></div>
+  </section>
+  <section aria-labelledby="at">
+    <div class="row"><h2 id="at">Arm</h2><span id="astate" class="state"></span></div>
+    <p id="aerr" class="bad" hidden></p>
+    <p id="aout" class="warn" hidden></p>
+    <div class="row">
+      <button id="connect_arm">Connect</button><button id="arm_enable">Enable</button><button id="arm_disable">Disable</button>
+    </div>
+    <label class="speed">Speed<input id="aspeed" type="range" min="1" max="20" value="10"><output id="aspeedout" class="num"></output></label>
+    <div class="row"><label>Step <select id="amount"><option>1</option><option selected>5</option><option>10</option></select> mm or degrees</label></div>
+    <div id="jog"></div>
+  </section>
+  <section class="wide" aria-labelledby="lt"><h2 id="lt">Log</h2><ul id="log" class="num" tabindex="0"></ul></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+const show = (id, t) => { $(id).hidden = !t; set(id, t || ""); };
+let view3d = null;
+let s = null, online = false, busy = 0, seq = 0, applied = 0, first = true;
+const dragging = new Set();
+
+async function send(path, body) {
+  const res = await fetch("/api/" + path, {method: "POST", headers: {"X-JamesArm": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
+}
+
+// [cheesecake] One request at a time, so one click is one movement
+async function post(path, body) {
+  if (busy) return;
+  busy = 1; render(); set("reply", "");
+  try { await send(path, body); } catch (e) { set("reply", e.message); }
+  await refresh();
+  busy = 0; render();
+}
+
+async function stop() {
+  show("stopfail", "");
+  try { await send("stop"); set("reply", "Stopped"); }
+  catch (e) { show("stopfail", e.message + " Use the emergency stop on the robot."); }
+  refresh();
+}
+
+async function refresh() {
+  const n = ++seq;
+  let data = null;
+  try {
+    const r = await fetch("/api/status", {signal: AbortSignal.timeout(4000)});
+    if (r.ok) data = await r.json();
+  } catch {}
+  if (n < applied) return;
+  applied = n; online = !!data; if (data) s = data;
+  render();
+}
+async function poll() { await refresh(); setTimeout(poll, 250); }
+
+function buildJoints(names) {
+  names.forEach((name, i) => {
+    const row = document.createElement("div"); row.className = "joint";
+    row.innerHTML = `<label for="j${i}"></label><input id="j${i}" type="range" min="0" max="100"><output id="o${i}"></output><span id="r${i}" class="muted read"></span>`;
+    row.firstChild.textContent = name;
+    $("joints").append(row);
+    const el = $("j" + i);
+    el.oninput = () => { dragging.add(i); set("o" + i, el.value + "%"); };
+    el.onchange = async () => { await post("joint", {joint: i, percent: Number(el.value), speed: Number($("hspeed").value)}); dragging.delete(i); };
+    el.onblur = () => dragging.delete(i);
+  });
+}
+
+const FINGERS = [["Thumb", 0], ["Index", 2], ["Middle", 3], ["Ring", 4], ["Little", 5]];
+FINGERS.forEach(([name], i) => {
+  const row = document.createElement("div"); row.className = "force";
+  row.innerHTML = `<span>${name}</span><div class="track"><div id="f${i}" class="fill"></div><div id="m${i}" class="mark"></div></div><output id="n${i}"></output><span id="w${i}" class="muted"></span>`;
+  $("forces").append(row);
+});
+
+
+const MOUNT = [["forward", "Forward", 20, 120, "mm"], ["side", "Left", -50, 50, "mm"], ["up", "Up", -20, 120, "mm"],
+  ["tilt", "Tilt down", -45, 45, "\u00b0"], ["turn", "Turn left", -45, 45, "\u00b0"], ["roll", "Roll", -180, 180, "\u00b0"]];
+let mountEdited = false;
+for (const [key, name, min, max] of MOUNT) {
+  const label = document.createElement("label");
+  label.innerHTML = `${name}<input id="mt_${key}" type="range" min="${min}" max="${max}" step="1"><output id="mo_${key}"></output>`;
+  $("mount").append(label);
+  $("mt_" + key).oninput = () => { mountEdited = true; render(); };
+}
+const mountNow = () => Object.fromEntries(MOUNT.map(([k]) => [k, Number($("mt_" + k).value)]));
+let mountShown = "";
+function showMount(saved, free) {
+  if (!mountEdited) for (const [k] of MOUNT) $("mt_" + k).value = saved[k];
+  const now = mountNow(), key = JSON.stringify(now);
+  for (const [k, , , , unit] of MOUNT) set("mo_" + k, now[k] + (unit === "mm" ? " mm" : unit));
+  $("mount_save").disabled = !free || !mountEdited;
+  $("mount_undo").disabled = !mountEdited;
+  if (view3d && key !== mountShown) { mountShown = key; view3d.setMount(now); }
+}
+
+function showForces(h, limit) {
+  const scale = Math.max(1, limit * 2);
+  FINGERS.forEach(([, joint], i) => {
+    const t = h.touch && h.touch[i], over = t && t.force > limit * 1.5;
+    $("f" + i).style.width = (t ? Math.min(100, t.force / scale * 100) : 0) + "%";
+    $("f" + i).classList.toggle("over", !!over);
+    $("m" + i).style.left = limit / scale * 100 + "%";
+    set("n" + i, !t ? "-" : t.force.toFixed(2) + " N");
+    set("w" + i, t && !t.ok ? "status " + t.status : (h.grip && h.grip[joint]) || "");
+  });
+}
+
+function render() {
+  $("offline").hidden = online || !applied;
+  if (!s) return;
+  const h = s.hand, a = s.arm, free = online && !busy;
+  if (first) { buildJoints(h.joints); $("limit").value = h.grip_n; first = false; }
+  const limit = Number($("limit").value);
+  set("limitout", limit.toFixed(1) + " N");
+  showForces(h, limit);
+  showMount(s.mount, free);
+  if (view3d) view3d.update(online && a.connected ? a.joints : null, online ? h.positions || null : null, online ? h.touch : null, limit);
+  const old = [!(online && a.connected && a.joints) && "arm", !(online && h.positions) && "hand"].filter(Boolean);
+  if (view3d) show("viewnote", old.length ? "No live data: " + old.join(" and ") : "");
+  show("terr", h.touch_error);
+  set("gstate", h.gripping ? "Closing" : Object.keys(h.grip).length ? "Stopped, see each finger" : h.enabled ? "Ready" : "Enable the hand first");
+  $("limit").disabled = h.gripping;
+  $("grip").disabled = !free || !h.enabled || h.gripping || h.zeroing || !h.touch || h.touch.some(t => !t.ok);
+  $("release").disabled = !free || !h.enabled;
+  $("zero_touch").disabled = !free || !h.connected || h.gripping || h.zeroing;
+  const bad = (h.touch || []).map((t, i) => t.ok ? "" : FINGERS[i][0]).filter(Boolean);
+  show("gwhy", h.zeroing ? "Zeroing. Keep everything off the fingers for 10 seconds." : bad.length ? `Grip is locked by: ${bad.join(", ")}. Open the hand, keep everything off the fingers, then press Zero sensors.` : "");
+  set("hstate", !h.connected ? "Not connected" : h.enabled ? "Enabled" : "Connected, not enabled");
+  show("herr", h.error);
+  $("connect_hand").disabled = !free || h.connected;
+  $("hand_enable").disabled = !free || !h.connected || h.enabled;
+  $("hand_disable").disabled = !free || !h.enabled;
+  for (const id of ["open", "close"]) $(id).disabled = !free || !h.enabled;
+  h.joints.forEach((_, i) => {
+    const el = $("j" + i), p = h.positions ? h.positions[i] / 10 : null;
+    if (!dragging.has(i)) { el.disabled = !free || !h.enabled; if (p !== null) { el.value = p; set("o" + i, Math.round(p) + "%"); } }
+    set("r" + i, h.states ? `${h.states[i]}, current ${h.currents[i]}` : "");
+  });
+  set("astate", !a.connected ? "Not connected" : a.stopped ? "Stopped, press Enable" : a.moving ? "Moving" : a.enabled ? "Enabled" : "Connected, not enabled");
+  show("aerr", a.error);
+  show("aout", a.outside.length ? a.outside.join(". ") + ". Moves will be refused. Disable the arm and guide it inside by hand." : "");
+  const ready = free && a.connected && a.enabled && !a.stopped && !a.moving;
+  $("connect_arm").disabled = !free || a.connected;
+  $("arm_enable").disabled = !free || !a.connected || (a.enabled && !a.stopped);
+  $("arm_disable").disabled = !online || !a.connected || !a.enabled;
+  for (const b of document.querySelectorAll("#jog button")) b.disabled = !ready;
+  ["x", "y", "z", "r"].forEach((k, i) => set("p" + k, a.connected ? `${k.toUpperCase()} ${a.pose[i].toFixed(1)}${k === "r" ? "\u00b0" : " mm"}` : "-"));
+  $("aspeed").disabled = !free || !a.connected;
+  if (!dragging.has("a")) { $("aspeed").value = a.speed; set("aspeedout", a.speed + "%"); }
+  const text = s.log.map(l => l.t + "  " + l.text).reverse();
+  if ($("log").dataset.key !== text.join("\n")) {
+    $("log").dataset.key = text.join("\n");
+    $("log").replaceChildren(...text.map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  }
+}
+
+for (const k of ["x", "y", "z", "r"]) {
+  const row = document.createElement("div"); row.className = "jog"; row.style.marginBottom = "6px";
+  const make = sign => {
+    const b = document.createElement("button");
+    b.textContent = k.toUpperCase() + (sign > 0 ? " +" : " \u2212");
+    b.onclick = () => post("step", {axis: k, amount: sign * Number($("amount").value)});
+    return b;
+  };
+  const out = document.createElement("output"); out.id = "p" + k; out.className = "num";
+  row.append(make(-1), out, make(1)); $("jog").append(row);
+}
+for (const id of ["connect_hand", "hand_enable", "hand_disable", "zero_touch", "connect_arm", "arm_enable"]) $(id).onclick = () => post(id);
+// [cheesecake] Disable must work during a move
+$("arm_disable").onclick = async () => { try { await send("arm_disable"); } catch (e) { set("reply", e.message); } refresh(); };
+for (const id of ["open", "close"]) $(id).onclick = () => post("preset", {name: id, speed: Number($("hspeed").value)});
+$("grip").onclick = () => post("grip", {limit: Number($("limit").value)});
+$("release").onclick = () => post("preset", {name: "open", speed: Number($("hspeed").value)});
+$("limit").oninput = render;
+$("mount_undo").onclick = () => { mountEdited = false; render(); };
+$("mount_save").onclick = async () => {
+  const sent = mountNow();
+  await post("mount", sent);
+  // [cheesecake] A failed save keeps the edits
+  if (s && Object.keys(sent).every(k => s.mount[k] === sent[k])) { mountEdited = false; render(); }
+};
+$("hspeed").oninput = () => set("hspeedout", $("hspeed").value + "%");
+$("aspeed").oninput = () => { dragging.add("a"); set("aspeedout", $("aspeed").value + "%"); };
+$("aspeed").onchange = async () => { await post("set_speed", {percent: Number($("aspeed").value)}); dragging.delete("a"); };
+$("stop").onclick = stop;
+addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) stop(); }
+  else if (e.repeat && e.key === "Enter" && e.target.tagName === "BUTTON") e.preventDefault();
+}, true);
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => { if (view3d) view3d.view(b.dataset.view); };
+poll();
+</script>
+<script type="importmap">{"imports": {"three": "/static/vendor/three/three.module.min.js", "three/addons/": "/static/vendor/three/addons/"}}</script>
+<script type="module">
+// [cheesecake] Separate script: if 3D fails, Stop and the controls still work
+try {
+  const { Robot3D } = await import("/static/robot3d.js");
+  const v = new Robot3D($("view"));
+  await v.load("/static/model/robot.glb");
+  view3d = v; render();
+} catch (e) { show("viewnote", "3D view failed: " + e.message); }
+</script>
+</body>
+</html>

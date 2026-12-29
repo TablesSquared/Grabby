@@ -2,7 +2,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 
-from .kinematics import reachable
+from .kinematics import between, ik, reachable
 
 
 class ArmError(Exception):
@@ -60,10 +60,23 @@ class Arm:
         self._mark_stop()
         self._disable()
 
+    def reset(self):
+        # [cheesecake] Ends with the motors off and still stopped, only Enable clears that
+        self._mark_stop()
+        self._reset()
+
+    def _reset(self):
+        self._disable()
+        self._clear()
+
     def stop(self):
         # [cheesecake] Never waits for a running move
         self._mark_stop()
         self._halt()
+
+    @property
+    def stopped(self):
+        return self._stop.is_set()
 
     def _mark_stop(self):
         with self._stop_lock:
@@ -74,13 +87,23 @@ class Arm:
         self._speed = max(1, min(100, int(percent)))
         self._set_speed(self._speed)
 
-    def check(self, pose):
+    def check(self, pose, start=None, kind="MovL"):
+        low = self.cfg.get("barrier")
+        # [cheesecake] Straight up is always allowed, or an arm below the limit could not leave
+        rising = start and pose[2] > start[2] and max(abs(pose[0] - start[0]), abs(pose[1] - start[1])) < 1
+        if low is not None and pose[2] < low and not rising:
+            raise ArmError(f"Z={pose[2]:.0f} mm is below the table barrier at Z={low:.0f}")
         for name, v in zip("xyz", pose):
             lo, hi = self.cfg["workspace"][name]
-            if not lo <= v <= hi:
+            if not lo <= v <= hi and not (rising and name == "z" and v < lo):
                 raise ArmError(f"{name.upper()}={v:.0f} mm is outside the workspace {lo} to {hi}")
         if not reachable(*pose):
             raise ArmError("The MG400 cannot reach X=%.0f Y=%.0f Z=%.0f R=%.0f" % tuple(pose))
+        # [cheesecake] A joint move bends down on its way, so its path is checked too
+        if start and kind == "MovJ" and low is not None and ik(*start):
+            dip = min(p[2] for p in between(start, pose, "joint", 24)[1:])
+            if dip < min(low, start[2]) - 0.5:
+                raise ArmError(f"The way there dips to Z={dip:.0f} mm, below the table barrier at Z={low:.0f}. Raise the arm first")
 
     def move_j(self, x, y, z, r):
         self._guarded("MovJ", (x, y, z, r))
@@ -102,7 +125,6 @@ class Arm:
 
     def _guarded(self, kind, pose):
         pose = tuple(float(v) for v in pose)
-        self.check(pose)
         if not self._busy.acquire(blocking=False):
             raise ArmError("The arm is already moving")
         try:
@@ -110,6 +132,8 @@ class Arm:
             s = self.state()
             if not s.enabled:
                 raise ArmError("The arm is not enabled" if s.connected else f"The arm is not connected. {s.error}")
+            # [cheesecake] Again with the start known: the way there counts too
+            self.check(pose, s.pose, kind)
             self._move(kind, pose)
             self._abort_if_stopped()
         finally:

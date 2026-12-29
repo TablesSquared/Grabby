@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jamesarm"
+version = "0.2.0"
+description = "Voice-controlled pick and place with a Dobot MG400, a BrainCo Revo 2 hand and a top camera"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# [cheesecake] Pinned packages are in requirements.txt: the GPU build of torch needs its own index
+
+[project.scripts]
+jamesarm = "jamesarm.__main__:main"
+
+[tool.setuptools]
+packages = ["jamesarm"]
+
+[tool.setuptools.package-data]
+jamesarm = ["static/**"]

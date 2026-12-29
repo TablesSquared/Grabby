@@ -51,7 +51,7 @@ def marker_layout(cfg):
     return {int(k): np.array([*v, 0.0]) for k, v in cfg["table"]["markers"].items()}
 
 
-def calibrate_table(img, lens, cfg):
+def calibrate_table(img, lens, cfg, limit=5):
     layout, seen = marker_layout(cfg), find_markers(img, cfg)
     ids = sorted(set(layout) & set(seen))
     if len(ids) < 4:
@@ -67,7 +67,7 @@ def calibrate_table(img, lens, cfg):
     if view.cam[2] <= 0:
         raise CalibError("Marker positions in config.yaml are mirrored. X is right and Y is away, seen from above")
     err = max(np.linalg.norm(view.to_table(p, 0)[:2] - o[:2]) for p, o in zip(px, obj))
-    if err > 5:
+    if err > limit:
         raise CalibError(f"Markers are {err:.1f} mm off their positions in config.yaml. Measure them again")
     return {"rvec": rvec.ravel().tolist(), "tvec": tvec.ravel().tolist(), "error_mm": float(err), "ids": ids}
 
@@ -92,6 +92,23 @@ def calibrate_robot(touched, cfg):
     if R[2, 2] < 0.98:
         raise CalibError("Table comes out tilted over 10 degrees. Check the marker IDs you touched")
     return {"R": R.tolist(), "t": t.tolist(), "error_mm": err, "ids": ids}
+
+
+def rough_lens(img, cfg):
+    H, W = img.shape[:2]
+    f = np.hypot(W, H) / 2 / np.tan(np.radians(cfg["camera"]["fov"] / 2))
+    return {"K": [[f, 0, W / 2], [0, f, H / 2], [0, 0, 1]], "dist": [0, 0, 0, 0, 0]}
+
+
+def planned_robot(cfg):
+    s = cfg["setup"]
+    return {"R": [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], "t": [*s["origin"], s["table_z"]]}
+
+
+def rough_calibration(img, cfg):
+    """Good enough to map items, never to pick: maker's lens angle, visible markers, planned robot position."""
+    lens = rough_lens(img, cfg)
+    return {"lens": lens, "table": calibrate_table(img, lens, cfg, limit=20), "robot": planned_robot(cfg)}
 
 
 class View:
