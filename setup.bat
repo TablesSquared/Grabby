@@ -12,7 +12,7 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto failed
 ".venv\Scripts\python.exe" -m pip install --no-deps -e . || goto failed
 echo.
-echo Done. Start with JamesArm.bat, or "JamesArm.bat sim" to try it without the robot.
+echo Done. Start with Grabby.bat, or "Grabby.bat sim" to try it without the robot.
 if "%~1"=="" pause
 exit /b 0
 :failed

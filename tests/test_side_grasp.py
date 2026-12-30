@@ -5,10 +5,10 @@ import cv2
 import numpy as np
 import pytest
 
-from jamesarm import side_grasp as g
-from jamesarm.armview import hand_pieces
-from jamesarm.grasp import GraspError
-from jamesarm.handsim import swing_gap
+from grabby import side_grasp as g
+from grabby.armview import hand_pieces
+from grabby.grasp import GraspError
+from grabby.handsim import swing_gap
 
 TABLE = -231
 

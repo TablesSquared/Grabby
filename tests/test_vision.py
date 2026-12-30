@@ -2,10 +2,10 @@ import cv2
 import numpy as np
 import pytest
 
-from jamesarm import calib
-from jamesarm.grasp import GraspError, plan
-from jamesarm.locate import ColorLocator, LocateAnything
-from jamesarm.sim import SimWorld
+from grabby import calib
+from grabby.grasp import GraspError, plan
+from grabby.locate import ColorLocator, LocateAnything
+from grabby.sim import SimWorld
 
 
 def test_lens_calibration_recovers_the_camera(cfg):

@@ -8,9 +8,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from fake_mg400 import FakeMG400
 
-from jamesarm.arm import ArmError, Stopped, make_arm
-from jamesarm.arm_tcp import LinkError, probe
-from jamesarm.config import load
+from grabby.arm import ArmError, Stopped, make_arm
+from grabby.arm_tcp import LinkError, probe
+from grabby.config import load
 
 FAR = (300, 100, 80, 20)
 MOTION = {"MovJ", "MovL"}
@@ -245,8 +245,8 @@ def settings(fake, arm, monkeypatch):
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr("jamesarm.arm_tcp.MODE_WAIT", 0.0)
-    monkeypatch.setattr("jamesarm.arm_tcp.MODE_TRIES", 3)
+    monkeypatch.setattr("grabby.arm_tcp.MODE_WAIT", 0.0)
+    monkeypatch.setattr("grabby.arm_tcp.MODE_TRIES", 3)
     arm.cfg["settings_port"] = server.server_port
     fake.reject.update(GetPose=-1, ClearError=-1)
     yield asked
@@ -300,8 +300,8 @@ def test_enable_survives_a_dropped_line(fake, arm, monkeypatch):
 
 
 def test_failed_enable_switches_the_motors_off(fake, arm, monkeypatch):
-    monkeypatch.setattr("jamesarm.arm_tcp.ENABLE_TIMEOUT", 0.3)
-    monkeypatch.setattr("jamesarm.arm_tcp._mode", lambda link: 4)
+    monkeypatch.setattr("grabby.arm_tcp.ENABLE_TIMEOUT", 0.3)
+    monkeypatch.setattr("grabby.arm_tcp._mode", lambda link: 4)
     with pytest.raises(ArmError, match="mode 4. Motors switched off"):
         arm.enable()
     assert fake.names()[-1] == "DisableRobot"
@@ -309,7 +309,7 @@ def test_failed_enable_switches_the_motors_off(fake, arm, monkeypatch):
 
 @pytest.fixture
 def quick(monkeypatch):
-    monkeypatch.setattr("jamesarm.arm_tcp.RESET_WAIT", 0.2)
+    monkeypatch.setattr("grabby.arm_tcp.RESET_WAIT", 0.2)
 
 
 def test_reset_clears_an_error_and_leaves_the_motors_off(fake, arm, quick):
@@ -385,8 +385,8 @@ def test_enable_sets_acceleration_and_collision_level(fake, arm):
 
 
 def test_failed_enable_warns_if_disable_is_refused(fake, arm, monkeypatch):
-    monkeypatch.setattr("jamesarm.arm_tcp.ENABLE_TIMEOUT", 0.3)
-    monkeypatch.setattr("jamesarm.arm_tcp._mode", lambda link: 4)
+    monkeypatch.setattr("grabby.arm_tcp.ENABLE_TIMEOUT", 0.3)
+    monkeypatch.setattr("grabby.arm_tcp._mode", lambda link: 4)
     fake.reject.update(DisableRobot=-1)
     with pytest.raises(ArmError, match="may be ON"):
         arm.enable()
@@ -413,7 +413,7 @@ def test_reset_says_when_the_collision_stays(fake, arm, settings, quick):
 def test_stop_wins_over_reset(fake, arm, quick, monkeypatch):
     fake.inject_error()
     fake.reject.update(ClearError=1)
-    monkeypatch.setattr("jamesarm.arm_tcp.RESET_WAIT", 2.0)
+    monkeypatch.setattr("grabby.arm_tcp.RESET_WAIT", 2.0)
     errors = []
 
     def run():

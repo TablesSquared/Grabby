@@ -8,15 +8,15 @@ import cv2
 import numpy as np
 import pytest
 
-from jamesarm import experimental, grasp
-from jamesarm.grasp import GraspError  # noqa: E402
-from jamesarm.experimental import Experimental
-from jamesarm.grip import choose
-from jamesarm.side_grasp import flange_at, frame, in_the_way, plan_grasp, shapes
-from jamesarm.markerless import arm_seen
-from jamesarm.rimfit import find_again, fit_round
-from jamesarm.session import Busy, SessionError
-from jamesarm.visual import arm_points
+from grabby import experimental, grasp
+from grabby.grasp import GraspError  # noqa: E402
+from grabby.experimental import Experimental
+from grabby.grip import choose
+from grabby.side_grasp import flange_at, frame, in_the_way, plan_grasp, shapes
+from grabby.markerless import arm_seen
+from grabby.rimfit import find_again, fit_round
+from grabby.session import Busy, SessionError
+from grabby.visual import arm_points
 
 from test_session import wait
 
@@ -815,3 +815,101 @@ def test_reset_keeps_the_barrier(s):
     s.find_lowest(True)
     s.reset()
     assert not s.lowering and s.cfg["arm"]["barrier"] == floor and not s.arm.state().enabled
+
+
+class EggHand(MotorHand):
+    """Touch sensors work. Force grows with every step a finger is told to go past the egg."""
+
+    def __init__(self, walls, stiff=0.05, deaf=()):
+        super().__init__(walls)
+        self.t, self.stiff, self.deaf, self.most = [0] * 6, stiff, deaf, 0
+
+    def motors(self):
+        return {"positions": list(self.p), "currents": [330] * 6}
+
+    def touch(self):
+        force = [max(0, self.t[j] - self.walls.get(j, 2000)) * self.stiff for j in (0, 2, 3, 4, 5)]
+        self.most = max(self.most, *force)
+        return [{"force": f, "ok": i not in self.deaf, "status": 4 if i in self.deaf else 0} for i, f in enumerate(force)]
+
+    def _go(self, t, speed=None):
+        self.t = list(t)
+        super()._go(t, speed)
+
+
+def egg_grip(s):
+    return next(p for p in s.presets() if p["name"] == "egg")
+
+
+@pytest.mark.parametrize("stiff", [0.01, 0.05, 0.15])
+def test_an_egg_is_held_gently(s, stiff):
+    s.hand_dev = hand = EggHand({0: 200, 2: 300, 3: 340}, stiff)
+    assert s._grip(s._gen, egg_grip(s), limit=5) is True
+    assert hand.order == [1, 2, 3, 0] and hand.p[4:] == [0, 0]
+    # [cheesecake] The slider cannot raise the limit, and the palm grab's squeeze is not offered
+    assert hand.most < 1.8 and s._wrapped is None
+    hand.t = [0] * 6
+    assert not s._gentle.held()
+
+
+def test_an_egg_needs_the_touch_sensors(s):
+    s.hand_dev = hand = EggHand({0: 200, 2: 300, 3: 340}, deaf=(0,))
+    with pytest.raises(Exception, match="Touch sensor fault: Thumb"):
+        s._grip(s._gen, egg_grip(s))
+    assert max(hand.p[0], *hand.p[2:]) == 0
+    # [cheesecake] Nothing there, or only fingers: not held, and the thumb stays off the closed fingers
+    s.hand_dev = hand = EggHand({})
+    assert s._grip(s._gen, egg_grip(s)) is False and hand.p[0] == 0
+    s.hand_dev = EggHand({2: 300, 3: 340})
+    assert s._grip(s._gen, egg_grip(s)) is False
+
+
+def test_only_an_egg_gets_the_egg_grip(s):
+    names = lambda w, item: choose(s.presets(), w, item)["name"]
+    assert [names(w, "brown egg") for w in (30, 45, 60)] == ["egg"] * 3
+    assert [names(45, n) for n in ("", "box", "egg carton")] == ["medium"] * 3
+    with pytest.raises(SessionError, match="built in"):
+        s.record_preset("egg", 30, 50)
+
+
+def put_egg(s, bottom=135.0):
+    old = s.world.objects.pop("green")
+    s.world.objects["red"] = {**old, "pos": np.array([*old["pos"][:2], bottom]), "size": (44, 44, 50)}
+
+
+def test_an_egg_on_a_holder_is_picked_and_never_dropped(s):
+    put_egg(s)
+    # [cheesecake] Even with the drop, the low grip and no hold check chosen
+    s.cfg["experimental"].update(hold=False, check_hold=0, low=True)
+    s.pick("red egg")
+    assert wait(s, "confirm", "failed") == "confirm", s.message
+    plan = s.plan_data()
+    assert plan["grip"] == "egg" and plan["moves"][-1]["text"] == "Lifting" and "160 mm above the table" in s.message
+    # [cheesecake] Fingertips at the middle of the egg
+    wrist = plan["moves"][2]["poses"][-1][2] + s.mount["up"] - s.cfg["setup"]["table_z"]
+    assert abs(wrist + 15 - 160) < 6
+    s.confirm()
+    assert wait(s, "idle", "failed") == "idle", s.message
+    assert s.message.startswith("Holding: red egg.") and s.world.held[0] == "red" and s._gentle.held()
+
+
+def test_an_egg_pick_stops_before_moving_without_sensors(s, monkeypatch):
+    put_egg(s)
+    s.pick("red egg")
+    assert wait(s, "confirm", "failed") == "confirm", s.message
+    real, n = s.hand_dev.touch, len(s.arm.log)
+    monkeypatch.setattr(s.hand_dev, "touch", lambda: [{**t, "ok": i != 1} for i, t in enumerate(real())])
+    s.confirm()
+    assert wait(s, "idle", "failed") == "failed" and "Touch sensor fault: Index" in s.message
+    assert len(s.arm.log) == n
+
+
+def test_an_egg_too_low_or_not_an_egg_is_refused(s):
+    s.tune({"egg_up": 125})
+    s.cfg["experimental"].update(barrier=s.cfg["setup"]["table_z"] + 75)
+    put_egg(s, 100.0)
+    s.pick("red egg")
+    assert wait(s, "confirm", "failed") == "failed" and "too low" in s.message, s.message
+    s.world.objects["red"]["size"] = (90, 90, 50)
+    s.pick("red egg")
+    assert wait(s, "confirm", "failed") == "failed" and "not the size of an egg" in s.message, s.message

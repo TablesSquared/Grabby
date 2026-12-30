@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jamesarm.server import MAX_AUDIO, create_app  # noqa: E402
+from grabby.server import MAX_AUDIO, create_app  # noqa: E402
 
-HEADERS = {"X-JamesArm": "1"}
+HEADERS = {"X-Grabby": "1"}
 
 
 class StubCore:
@@ -145,7 +145,7 @@ def client(core):
 
 def test_page_and_status(client):
     page = client.get("/")
-    assert page.status_code == 200 and "JamesArm" in page.text
+    assert page.status_code == 200 and "Grabby" in page.text
     assert page.headers["x-frame-options"] == "DENY"
     assert client.get("/api/status").json()["arm_backend"] == "sim"
     for path in ("/server.py", "/openapi.json", "/docs"):

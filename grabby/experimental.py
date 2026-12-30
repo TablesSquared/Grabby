@@ -13,7 +13,7 @@ from . import calib
 from .arm import ArmError, Stopped
 from .armview import arm_pieces
 from .grasp import GraspError, Target, find_shift, item_outline
-from .grip import ThumbBlocked, choose, preset_grip
+from .grip import GentleGrip, ThumbBlocked, choose, is_egg, preset_grip
 from .hand import JOINTS, ZERO_S, HandError
 from .kinematics import reachable
 from .markerless import ENOUGH, MIN_SPOTS, NOT_SEEN, arm_mask, arm_seen, moved_in_view, solve_camera
@@ -41,6 +41,7 @@ TUNE = (
     ("experimental", "grip_up", "Grip higher", "Millimetres added to the lowest grip height. Tall items only", 0, 80, 5),
     ("experimental", "gap", "Palm distance", "Millimetres between palm and item after the slide. Items 48 mm and wider are then pressed onto the palm", 2, 25, 1),
     ("experimental", "check_hold", "Check the hold", "1: open and try again if the hand seems empty. 0: never open by itself", 0, 1, 1),
+    ("experimental", "egg_up", "Egg height", "Millimetres from the table to the middle of the egg on its holder. Ask for the egg again after a change", 125, 200, 1),
     ("experimental", "grab", "Grab wide items", "1: against the palm. 0: pinched with the fingertips", 0, 1, 1),
 )
 # [cheesecake] On or off, with their own control on the page. The sliders' reset leaves them alone
@@ -49,6 +50,8 @@ SWITCHES = ("check_hold", "grab")
 CANS = {"can", "tin", "soda", "coke", "beer"}
 ROUND = CANS | {"can", "bottle", "cup", "mug", "jar", "tin", "glass"}
 is_round = lambda name: not ROUND.isdisjoint(name.lower().split())
+# [cheesecake] mm: egg middle to its top, fingertips above the wrist, and the sizes an egg can have in the picture
+EGG_HALF, TIPS, EGG_SIZE = 25, 15, (34, 72)
 # [cheesecake] Worst round fit taken if the name does not say it is round
 ROUND_FIT = 0.35
 # [cheesecake] mm. Smaller moves of the item are noise. The most it may move with the hand low beside it: not seen there yet, seen before
@@ -164,6 +167,7 @@ class Experimental(Session):
         self.lowering = False
         self._soft, self._last_grip, self._zero_end = None, {}, 0
         self._wrapped = None  # the grip that holds an item against the palm
+        self._gentle = None  # the grip that holds an egg
         self.z_limit = cfg["arm"]["workspace"]["z"][0]
         self.tune_defaults = {k: cfg[part][k] for part, k, *_ in TUNE}
         super().__init__(cfg, arm, hand)
@@ -630,10 +634,16 @@ class Experimental(Session):
         tall = self.cfg["experimental"]["max_height"]
         mask, outline = item_outline(img, box, whole_box=True)
         # [cheesecake] Every shape that explains the outline. The grasp must suit them all
-        words = is_round(item)
-        could_be = None if words else fit_item(outline, view, tall)
+        words, egg = is_round(item), is_egg(item)
+        could_be = [self._egg(outline, view)] if egg else None if words else fit_item(outline, view, tall)
         can = None
-        if words or could_be[0].kind == "cylinder":
+        if egg:
+            # [cheesecake] The egg and its holder count as one column
+            foot, height = could_be[0].foot, could_be[0].height
+            rings = view.to_pixel(np.c_[np.r_[foot, foot], np.repeat([height, 0.0], len(foot))])
+            outline = cv2.convexHull(np.float32(rings)).reshape(-1, 2).astype(float)
+            mask = cv2.fillConvexPoly(mask.copy(), np.int32(outline.round()), 1)
+        elif words or could_be[0].kind == "cylinder":
             can = fit_round(img, box, view, arm, not CANS.isdisjoint(item.lower().split()))
             if can and not words and can.score < ROUND_FIT:
                 can = None
@@ -709,9 +719,9 @@ class Experimental(Session):
                 raise Stopped("Stopped")
             self._plan_id += 1
             data = {
-                "id": self._plan_id, "item": look.item, "grip": choose(self.presets(), best.width)["name"], "palm": round(best.palm, 1), "blocked": blocked, "ignored": len(look.ignored), "path": path,
+                "id": self._plan_id, "item": look.item, "grip": choose(self.presets(), best.width, look.item)["name"], "palm": round(best.palm, 1), "blocked": blocked, "ignored": len(look.ignored), "path": path,
                 "things": [{**{k: o[k] for k in ("label", "at", "size", "part")}, "state": s} for o, s in zip(look.around, states)],
-                "moves": self._steps(look.start, best),
+                "moves": self._steps(look.start, best, look.item),
                 "obstacles": [{"id": n, "label": o["label"], "px": o["px"], "state": s} for n, (o, s) in enumerate(zip(look.around, states))],
                 "size": list(size),
             }
@@ -734,7 +744,9 @@ class Experimental(Session):
         clear = f"You chose to ignore: {names}. The hand can hit it if it is really there. " if names else "Path is clear on the map. "
         asked = self.cfg["experimental"]["gap"]
         palm = f"{best.palm:.0f} mm from the palm" + (", then pressed onto it" if best.moves[3][2] else "") + (f" (you set {asked}, that did not fit)" if best.palm > asked + 1.5 else "")
-        return f"{look.note}Found {look.item}: {best.width:.0f} mm wide, {tall} mm tall{extra}. Grasp {best.approach}, best of {best.possible}, {best.played} played through, {best.room:.0f} mm free before gripping, {palm}, {choose(self.presets(), best.width)['name']} grip. {where}{clear}Pick it up?"
+        if is_egg(look.item):
+            clear += f"The middle of the egg is taken as {heights[0] - EGG_HALF:.0f} mm above the table, holder included. "
+        return f"{look.note}Found {look.item}: {best.width:.0f} mm wide, {tall} mm tall{extra}. Grasp {best.approach}, best of {best.possible}, {best.played} played through, {best.room:.0f} mm free before gripping, {palm}, {choose(self.presets(), best.width, look.item)['name']} grip. {where}{clear}Pick it up?"
 
     def ignore(self, ids=None, on=True):
         """Treat marked spots as free, or no longer. Plans again from the same picture and still asks before moving."""
@@ -764,7 +776,7 @@ class Experimental(Session):
             self.cancel()
             raise SessionError(f"The picture is over {old} s old and the table may have changed. Ask for the item again")
 
-    def _steps(self, start, best):
+    def _steps(self, start, best, item):
         """Every move with the poses along it, for the preview. How far the hand closes is estimated."""
         out, pose, closed = [], start, 0.0
         opened = fingers = [0] * 6
@@ -774,7 +786,7 @@ class Experimental(Session):
                 poses, pose = between(pose, to, kind), to
             if kind == "grip":
                 closed = float(np.clip(1 - best.width / self.cfg["hand"]["max_width"], 0.2, 1))
-                fingers = choose(self.presets(), best.width)["pose"]
+                fingers = choose(self.presets(), best.width, item)["pose"]
             elif kind == "hand":
                 closed, fingers = float(to), opened
             out.append({"text": text, "kind": kind, "poses": [[round(float(v), 2) for v in p] for p in poses], "closed": closed, "fingers": fingers})
@@ -790,7 +802,11 @@ class Experimental(Session):
             px = look.view.to_pixel(look.view.from_robot(ring))
             return (px >= 0).all() and (px < size).all() and ((np.abs(middle - spot) - half).max(1) >= 60).all()
 
-        first = self.cfg["setup"]["bin"]
+        base = self.cfg
+        if is_egg(look.item):
+            # [cheesecake] Fingertips at its middle, and it is never dropped in the bin
+            base = {**base, "experimental": {**base["experimental"], "grab": 0, "hold": True, "low": False, "grip_up": 0, "grip_at": look.shapes[0][1] - EGG_HALF - TIPS}}
+        first = base["setup"]["bin"]
         turn = degrees(atan2(first[1], first[0]))
         spots = [(r * frame(q)[0]).tolist() for q in sorted(range(-80, 81, 10), key=lambda q: abs(q - turn)) for r in (450, 400, 500)]
         spots = [p for p in spots if np.hypot(*np.subtract(p, at)) >= 150 and free(p)]
@@ -799,11 +815,11 @@ class Experimental(Session):
         ways += [(p, f"The bin is out of view or blocked, so it goes on the table at X {p[0]:.0f}, Y {p[1]:.0f}. ") for p in spots]
         back = "No other spot is free, so it goes back down where it stood. "
         ways.append((list(at), back))
-        if self.cfg["experimental"]["hold"]:
+        if base["experimental"]["hold"]:
             ways = [(first, "")]
         problem, memo = None, {}
         for spot, where in ways:
-            cfg = self.cfg
+            cfg = base
             if where:
                 # [cheesecake] Set down 5 mm above where it stood, not dropped as into the bin
                 cfg = {**cfg, "setup": {**cfg["setup"], "bin": spot}, "experimental": {**cfg["experimental"], "bin_height": -20}}
@@ -918,6 +934,10 @@ class Experimental(Session):
         say = lambda step: self._set("picking", f"Picking: {t.label}", step, gen)
         say("Opening hand")
         self._open_hand()
+        egg = is_egg(t.label)
+        if egg:
+            # [cheesecake] Refuses a faulty or pressed touch sensor before the arm moves
+            GentleGrip(self.hand_dev, self.cfg["hand"]["grip_n"], self.cfg["hand"]["grip_current"], dict.fromkeys((0, 2, 3), 0))
         # [cheesecake] at_xy is the item's place in the plan, now is where it was last seen
         moves, look, held, n, missed = t.poses["moves"], self.shot["look"], None, 0, False
         now, look.checked = look.at_xy, False
@@ -926,7 +946,7 @@ class Experimental(Session):
             say(text)
             # [cheesecake] Slow: slide, press, grip, test lift, and lowering into the bin
             if n % 2 == 0:
-                self._pace(n in (2, 6))
+                self._pace(n in (2, 6) or egg and n > 2)
             if kind == "joint":
                 self.arm.move_j(*to)
             elif kind == "line":
@@ -937,11 +957,11 @@ class Experimental(Session):
                 if to is not None:
                     self.arm.move_l(*to)
                     self.arm._abort_if_stopped()
-                held = self._grip(gen, choose(self.presets(), t.width))
+                held = self._grip(gen, choose(self.presets(), t.width, t.label))
                 # [cheesecake] Closed is 0 if the thumb was blocked, then there is nothing to lift
-                if not self.cfg["experimental"]["check_hold"] and self.hand_dev.closed:
+                if not egg and not self.cfg["experimental"]["check_hold"] and self.hand_dev.closed:
                     held = None
-                elif held and self._wrapped:
+                elif held and (self._wrapped or self._gentle):
                     held = self._test_lift(say)
             self.arm._abort_if_stopped()
             if n < 3:
@@ -967,8 +987,10 @@ class Experimental(Session):
                 self._note("Missed it, one more try from new pictures")
                 missed, held, n, look.checked = True, None, 0, False
         note = "" if held else " (the hand cannot tell if it held the item)" if self.cfg["experimental"]["check_hold"] else " (hold check is off)"
+        if egg and not self._gentle.held():
+            note = " (the fingertips no longer feel it, look)"
         self.target = None
-        if self.cfg["experimental"]["hold"]:
+        if egg or self.cfg["experimental"]["hold"]:
             self.holding = t.label
             self._set("idle", f"Holding: {t.label}{note}. To let go, hold it yourself and say: open hand", gen=gen)
         else:
@@ -985,6 +1007,15 @@ class Experimental(Session):
             self.arm._abort_if_stopped()
         self._go_home()
         self.hand_dev.set(0)
+
+    def _egg(self, outline, view):
+        """Its column down to the table. One picture cannot tell how high it stands, so that is a setting."""
+        up = self.cfg["experimental"]["egg_up"]
+        foot = cv2.convexHull(np.float32(view.to_table(outline, up)[:, :2])).reshape(-1, 2)
+        small, large = sorted(cv2.minAreaRect(foot)[1])
+        if small < EGG_SIZE[0] or large > EGG_SIZE[1]:
+            raise SessionError(f"That is {small:.0f} x {large:.0f} mm if its middle is {up} mm above the table, not the size of an egg. Check Egg height in Debug")
+        return Shape("cylinder", foot.astype(float), float(up + EGG_HALF), 1.0)
 
     def _aim(self, look, moves, was, n):
         """Look at the item from beside it and shift the moves to where it really is."""
@@ -1044,7 +1075,8 @@ class Experimental(Session):
             else:
                 shift, alike = find_shift(look.img, img, look.mask, arm)
                 if alike >= ALIKE:
-                    px, half = np.mean(look.outline, 0), look.shapes[0][1] / 2
+                    px, high = np.mean(look.outline, 0), look.shapes[0][1]
+                    half = high - EGG_HALF if is_egg(look.item) else high / 2
                     seen.append(look.at_xy + flat(view.to_table(px + shift, half)) - flat(view.to_table(px, half)))
         if len(seen) * 2 <= self.cfg["experimental"]["scans"]:
             raise Lost(f"{look.item} is no longer where it was. Ask again")
@@ -1070,9 +1102,10 @@ class Experimental(Session):
         self.arm.move_l(x, y, z + TEST_LIFT, r)
         self.arm._abort_if_stopped()
         time.sleep(self.cfg["hand"]["settle_s"])
-        if self._wrapped.held():
-            # [cheesecake] The item has settled into the hand by now, so tighten once more
-            self._wrapped.squeeze()
+        if (self._wrapped or self._gentle).held():
+            # [cheesecake] The item has settled into the hand by now, so tighten once more. Never an egg
+            if self._wrapped:
+                self._wrapped.squeeze()
             return True
         self._note("The item slipped out of the hand", bad=True)
         self.arm.move_l(x, y, z, r)
@@ -1080,11 +1113,12 @@ class Experimental(Session):
 
     def _grip(self, gen, preset, limit=None):
         """Close thumb, index and middle. True = holding, False = empty, None = unknown."""
-        hand, h, self._wrapped = self.hand_dev, self.cfg["hand"], None
+        hand, h, self._wrapped, self._gentle = self.hand_dev, self.cfg["hand"], None, None
         self._note(f"Grip preset: {preset['name']}")
         try:
-            wrap = bool(preset.get("wrap"))
-            grip = preset_grip(hand, preset["pose"], limit or h["grip_n"], h["grip_current"], wrap)
+            wrap, most = bool(preset.get("wrap")), preset.get("n")
+            limit = min(limit or most, most) if most else limit or h["grip_n"]
+            grip = preset_grip(hand, preset["pose"], limit, h["grip_current"], wrap, bool(most))
             self._soft = grip
             while not grip.step():
                 if gen != self._gen or self.arm.stopped and self.state == "picking":
@@ -1106,6 +1140,9 @@ class Experimental(Session):
         if wrap:
             self._wrapped = grip
             return grip.held()
+        if most:
+            self._gentle = grip
+            return grip.held()
         # [cheesecake] Held only between fingers and thumb, a finger alone just pushes it
         met = lambda *joints: any(grip.done[j] in ("touching", "blocked") for j in joints)
         held = met(2, 3) and met(0)
@@ -1118,7 +1155,7 @@ class Experimental(Session):
         grab = bool(self.cfg["experimental"]["grab"])
         # [cheesecake] Wide items: only grips of the method in use
         built = {n: p if grab or not p.get("wrap") else {**p, "pose": p["pinch"], "wrap": False} for n, p in built.items()}
-        built.update({n: {**p, "own": True} for n, p in self._own_grips().items() if p["from"] < WRAP or bool(p.get("wrap")) == grab})
+        built.update({n: {**p, "own": True} for n, p in self._own_grips().items() if not built.get(n, {}).get("only") and (p["from"] < WRAP or bool(p.get("wrap")) == grab)})
         return [{"name": n, **p} for n, p in built.items()]
 
     def _grips_file(self):
@@ -1139,6 +1176,8 @@ class Experimental(Session):
         name = name.strip()
         if not name:
             raise SessionError("Give the preset a name")
+        if self.cfg["hand"]["grips"].get(name, {}).get("only"):
+            raise SessionError(f"The {name} grip is built in. Choose another name")
         if not 0 <= low < high <= self.cfg["hand"]["max_width"]:
             raise SessionError(f"The size must run from small to large, up to {self.cfg['hand']['max_width']} mm")
         with self._manual():
@@ -1198,12 +1237,14 @@ class Experimental(Session):
             self.holding = None
 
     def close_hand(self, how):
-        """The grips of a pick by hand: grab against the palm, or pinch. Grab again while it holds = tighter."""
+        """The grips of a pick by hand: grab against the palm, pinch, or egg. Grab again while it holds = tighter."""
         if self.holding and how == "grab" and self._wrapped:
             with self._manual():
                 self._wrapped.squeeze()
                 self._say(f"Tightened. Holding: {self.holding}")
             return
+        if how == "egg":
+            return self.try_grip("egg", None)
         wide = next(p for p in self.cfg["hand"]["grips"].values() if p.get("wrap"))
         self._close_on({"name": how, **wide} if how == "grab" else {"name": how, "pose": wide["pinch"]})
 

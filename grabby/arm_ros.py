@@ -23,7 +23,7 @@ class RosArm(Arm):
         if not rclpy.ok():
             rclpy.init()
         ns = self.cfg.get("ros_namespace", "/mg400")
-        self.node = rclpy.create_node("jamesarm")
+        self.node = rclpy.create_node("grabby")
         make = lambda t, name: self.node.create_client(t, f"{ns}/{name}")
         self.srv = {
             ClearError: make(ClearError, "clear_error"),

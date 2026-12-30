@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
-from jamesarm import config
-from jamesarm.arm import SimArm
-from jamesarm.bench import Bench, create_bench
-from jamesarm.hand import BrainCoHand
-from jamesarm.kinematics import fk
+from grabby import config
+from grabby.arm import SimArm
+from grabby.bench import Bench, create_bench
+from grabby.hand import BrainCoHand
+from grabby.kinematics import fk
 
 
 class FakeRevo2:
@@ -59,7 +59,7 @@ def make(cfg):
 def b(cfg):
     bench, fake = make(cfg)
     bench.arm.time_scale = 0.02
-    client = TestClient(create_bench(bench), base_url="http://127.0.0.1:8421", headers={"X-JamesArm": "1"})
+    client = TestClient(create_bench(bench), base_url="http://127.0.0.1:8421", headers={"X-Grabby": "1"})
     post = lambda path, **body: client.post(f"/api/{path}", json=body)
     return SimpleNamespace(bench=bench, bench_client=client, fake=fake, post=post, status=lambda: client.get("/api/status").json())
 
@@ -162,7 +162,7 @@ def test_grip_refuses_without_good_sensors(b):
 
 
 def test_zero_sensors_unlocks_the_grip_only_with_an_open_hand(b, monkeypatch):
-    monkeypatch.setattr("jamesarm.bench.ZERO_S", 0.5)
+    monkeypatch.setattr("grabby.bench.ZERO_S", 0.5)
     b.fake.fault, b.fake.pos = {0}, [0, 399, 500, 0, 0, 0]
     assert "Open the hand" in b.post("zero_touch").json()["error"] and b.fake.fault
     b.fake.pos = [0, 399, 0, 0, 0, 0]

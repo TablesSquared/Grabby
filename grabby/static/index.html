@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>JamesArm</title>
+<title>Grabby</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -162,7 +162,7 @@ progress { height: 12px; accent-color: var(--accent); width: 100%; }
 </head>
 <body data-mode="operate">
 <header>
-  <h1>JamesArm</h1>
+  <h1>Grabby</h1>
   <div id="tabs" role="group" aria-label="View">
     <button type="button" data-mode="operate">Operate</button>
     <button type="button" data-mode="debug">Debug</button>
@@ -306,6 +306,7 @@ progress { height: 12px; accent-color: var(--accent); width: 100%; }
         <button id="open" type="button">Open</button>
         <button id="grab" type="button" title="Against the palm: index, middle, then thumb, until the item stops them">Grab</button>
         <button id="pinch" type="button" title="With the fingertips">Pinch</button>
+        <button id="egg" type="button" title="Gentle fingertip grip, stops at a light touch. Needs working touch sensors">Egg</button>
         <button id="zero_touch" type="button">Zero sensors</button>
       </div>
       <p id="handerr" class="bad" role="status" hidden></p>
@@ -402,7 +403,7 @@ progress { height: 12px; accent-color: var(--accent); width: 100%; }
 "use strict";
 const $ = id => document.getElementById(id);
 const AXES = ["x", "y", "z", "r"];
-const HEADERS = {"X-JamesArm": "1"};
+const HEADERS = {"X-Grabby": "1"};
 let status = null, online = false, inflight = 0, moving = false;
 let seq = 0, applied = 0;
 const dragging = new Set();
@@ -1218,11 +1219,11 @@ function renderFingers(idle, ready, connected) {
   if (d && !limitSet) { $("limit").value = d.grip_n; limitSet = true; }
   const limit = Number($("limit").value), scale = Math.max(1, limit * 2);
   set("limitout", limit.toFixed(1) + " N");
-  for (const id of ["open", "grab", "pinch"]) $(id).disabled = !free;
+  for (const id of ["open", "grab", "pinch", "egg"]) $(id).disabled = !free;
   const holds = !!(d && d.holding);
   set("grab", holds ? "Tighten" : "Grab");
   // [cheesecake] Only a palm grab can be tightened
-  if (holds) { $("pinch").disabled = true; if (!d.tighten) $("grab").disabled = true; }
+  if (holds) { $("pinch").disabled = $("egg").disabled = true; if (!d.tighten) $("grab").disabled = true; }
   $("zero_touch").disabled = !idle || !still;
   JOINTS.forEach((_, i) => {
     const id = "j" + i;
@@ -1317,6 +1318,7 @@ $("ignorered").onclick = () => ignore(null, true);
 $("open").onclick = () => move("hand", {closed: 0});
 $("grab").onclick = () => move("close_hand", {how: "grab"});
 $("pinch").onclick = () => move("close_hand", {how: "pinch"});
+$("egg").onclick = () => move("close_hand", {how: "egg"});
 $("letgo").onclick = () => { if (confirm("The item drops when the hand opens. Hold it yourself first. Open the hand now?")) move("hand", {closed: 0}); };
 $("zero_touch").onclick = () => post("zero_touch");
 $("fspeed").oninput = () => set("fspeedout", $("fspeed").value + "%");

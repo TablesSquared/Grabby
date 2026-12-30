@@ -4,9 +4,9 @@ import time
 import numpy as np
 import pytest
 
-from jamesarm import calib
-from jamesarm.session import Session, SessionError
-from jamesarm.words import parse
+from grabby import calib
+from grabby.session import Session, SessionError
+from grabby.words import parse
 
 
 def wait(s, *states, timeout=20):

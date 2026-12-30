@@ -56,7 +56,7 @@ class Session:
         self._file_lock = threading.Lock()
         self.log_file = Path(cfg["log_dir"]) / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
         used = ", ".join(f"{k} {cfg[k]['backend']}" for k in ("arm", "hand", "camera", "locate"))
-        self._write(f"JamesArm started ({type(self).__name__}): {used}")
+        self._write(f"Grabby started ({type(self).__name__}): {used}")
         self._note(f"Log file: {self.log_file}")
         self.state, self.message, self.step_name, self.item = "idle", "Ready", "", ""
         self.target = None
@@ -723,7 +723,7 @@ class Session:
         return text
 
     def close(self):
-        self._write("JamesArm closed")
+        self._write("Grabby closed")
         try:
             self.arm.close()
         finally:

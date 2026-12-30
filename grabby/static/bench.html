@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>JamesArm test</title>
+<title>Grabby test</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -65,7 +65,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; al
 </head>
 <body>
 <header>
-  <h1>JamesArm test</h1>
+  <h1>Grabby test</h1>
   <p id="reply" role="status"></p>
   <button id="stop" type="button" title="Stop both (Esc)">Stop</button>
 </header>
@@ -128,7 +128,7 @@ let s = null, online = false, busy = 0, seq = 0, applied = 0, first = true;
 const dragging = new Set();
 
 async function send(path, body) {
-  const res = await fetch("/api/" + path, {method: "POST", headers: {"X-JamesArm": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const res = await fetch("/api/" + path, {method: "POST", headers: {"X-Grabby": "1", "Content-Type": "application/json"}, body: JSON.stringify(body || {})});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
 }

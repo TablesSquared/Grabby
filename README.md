@@ -1,6 +1,6 @@
-# JamesArm
+# Grabby
 
-Say or type "pick up the can". JamesArm finds the item with a camera above the table, plans the way, shows you the plan, and picks the item up after you say yes.
+Say or type "pick up the can". Grabby finds the item with a camera above the table, plans the way, shows you the plan, and picks the item up after you say yes.
 
 | Part | Used here |
 |---|---|
@@ -30,13 +30,13 @@ The item finder and the speech model download at first use.
 
 | Command | What it uses |
 |---|---|
-| `JamesArm.bat` | Real arm, hand and camera |
-| `JamesArm.bat sim` | Everything simulated, no hardware needed |
-| `JamesArm.bat camera` | Real camera, simulated arm and hand. Calibrates with printed markers |
-| `JamesArm.bat fix` | Repairs an arm that answers with code -1. Never moves it |
+| `Grabby.bat` | Real arm, hand and camera |
+| `Grabby.bat sim` | Everything simulated, no hardware needed |
+| `Grabby.bat camera` | Real camera, simulated arm and hand. Calibrates with printed markers |
+| `Grabby.bat fix` | Repairs an arm that answers with code -1. Never moves it |
 
 The page opens by itself at http://127.0.0.1:8420. `Ctrl+C` in the window quits.
-Without the `.bat`: `.venv\Scripts\jamesarm --config real.yaml experimental`.
+Without the `.bat`: `.venv\Scripts\grabby --config real.yaml experimental`.
 
 ## First use
 
@@ -60,12 +60,21 @@ Other commands: `stop`, `cancel`, `home`, `up 20`, `down 20`, `move x 10`, `open
 | Hold check | On: opens and tries again if the hand seems empty. Off: stays closed |
 | Low grip | Picks at the bottom of the item, below the usual height limit |
 
+### An egg
+
+1. Stand the egg on a steady holder no wider than the egg. The sideways hand cannot reach an egg that lies on the table.
+2. Measure from the table to the middle of the egg. Set it in **Debug**, **Egg height** (standard 160 mm).
+3. Ask for `egg`. The hand feels it lightly with the thumb, index and middle finger, then tightens to about 1 N. It needs all three touch sensors.
+4. The hand keeps holding after the lift, also when the bin is switched on. Hold the egg yourself before you open the hand.
+
+Not tried on the real hand yet: start with a plastic or boiled egg.
+
 ## Debug controls
 
 ![Debug tab with the planned moves, simulated arm](docs/debug.png)
 
 - **Arm:** drag the 3D arm and press **Move arm here**, type a position, or use the small steps.
-- **Hand:** **Open**, **Grab** (index, middle, then thumb close until the item stops them), **Pinch** (fingertips). While the hand holds something, Grab becomes **Tighten**. The sliders move single joints.
+- **Hand:** **Open**, **Grab** (index, middle, then thumb close until the item stops them), **Pinch** (fingertips), **Egg** (gentle fingertips). While the hand holds something, Grab becomes **Tighten**. The sliders move single joints.
 - **Grip presets:** pose the fingers around an item, then record the pose for a range of widths.
 - **Detection sliders:** confidence, smallest item, palm gap, table gap and more. **Look now** shows the effect without moving.
 - **Output** tab: progress and the full log. Each run also writes a text file in `logs/`.
@@ -81,9 +90,9 @@ Other commands: `stop`, `cancel`, `home`, `up 20`, `down 20`, `move x 10`, `open
 
 | Message | Do this |
 |---|---|
-| `failed with code -1` | The arm lost TCP/IP mode, for example after a power cycle. Close the app and run `JamesArm.bat fix` |
+| `failed with code -1` | The arm lost TCP/IP mode, for example after a power cycle. Close the app and run `Grabby.bat fix` |
 | `collision, robot error ids [-2]` | Check what the arm touches, press **Reset arm**, then **Enable** |
-| `connection closed` | Close DobotStudio and any second JamesArm, then press **Reset arm** |
+| `connection closed` | Close DobotStudio and any second Grabby, then press **Reset arm** |
 | `too close to the robot` | Move the item further from the base |
 | `The arm is not where the picture should show it` | Camera or robot was moved: learn the camera position again |
 | No camera image | Press **Refresh** under the picture and choose the camera |
@@ -99,16 +108,16 @@ Other commands: `stop`, `cancel`, `home`, `up 20`, `down 20`, `move x 10`, `open
 | File | Job |
 |---|---|
 | `config.yaml` | All settings. `real.yaml` and `camera.yaml` override it |
-| `jamesarm/experimental.py` | The whole pick: learn, look, plan, move |
-| `jamesarm/markerless.py` | Camera position from pictures of the arm |
-| `jamesarm/visual.py`, `shape.py`, `rimfit.py` | Table map and item shape |
-| `jamesarm/side_grasp.py`, `handsim.py` | Grasp planning and hand check |
-| `jamesarm/grip.py`, `hand.py` | Finger control |
-| `jamesarm/arm.py`, `arm_tcp.py` | Arm limits and the MG400 connection |
-| `jamesarm/server.py`, `static/` | The page |
+| `grabby/experimental.py` | The whole pick: learn, look, plan, move |
+| `grabby/markerless.py` | Camera position from pictures of the arm |
+| `grabby/visual.py`, `shape.py`, `rimfit.py` | Table map and item shape |
+| `grabby/side_grasp.py`, `handsim.py` | Grasp planning and hand check |
+| `grabby/grip.py`, `hand.py` | Finger control |
+| `grabby/arm.py`, `arm_tcp.py` | Arm limits and the MG400 connection |
+| `grabby/server.py`, `static/` | The page |
 
 ## Tests
 
 `.venv\Scripts\python -m pytest -q`. No hardware needed.
 
-Third-party 3D models and libraries: [NOTICE.md](jamesarm/static/NOTICE.md).
+Third-party 3D models and libraries: [NOTICE.md](grabby/static/NOTICE.md).

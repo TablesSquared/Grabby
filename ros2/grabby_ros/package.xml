@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>jamesarm_ros</name>
+  <name>grabby_ros</name>
   <version>0.1.0</version>
-  <description>ROS 2 node for JamesArm: voice or text command in, MG400 pick out</description>
-  <maintainer email="todo@example.com">JamesArm</maintainer>
+  <description>ROS 2 node for Grabby: voice or text command in, MG400 pick out</description>
+  <maintainer email="todo@example.com">Grabby</maintainer>
   <license>Proprietary</license>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>

@@ -88,7 +88,7 @@ class Grip(BaseModel):
 
 
 class Close(BaseModel):
-    how: Literal["grab", "pinch"]
+    how: Literal["grab", "pinch", "egg"]
 
 
 class NewPreset(BaseModel):
@@ -133,8 +133,8 @@ def base_app(page_file, stop_all, host=None) -> FastAPI:
             name = request.headers.get("host", "")
         if name.lower() not in allowed:
             return error(403, "Host not allowed")
-        if request.method == "POST" and request.headers.get("x-jamesarm") != "1":
-            return error(403, "Missing X-JamesArm header")
+        if request.method == "POST" and request.headers.get("x-grabby") != "1":
+            return error(403, "Missing X-Grabby header")
         try:
             response = await call_next(request)
         except Busy as e:

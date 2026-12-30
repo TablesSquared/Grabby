@@ -9,13 +9,13 @@ from . import config
 
 def send(cfg, text):
     url = f"http://127.0.0.1:{cfg['panel']['port']}/api/command"
-    req = urllib.request.Request(url, json.dumps({"text": text}).encode(), {"Content-Type": "application/json", "X-JamesArm": "1"})
+    req = urllib.request.Request(url, json.dumps({"text": text}).encode(), {"Content-Type": "application/json", "X-Grabby": "1"})
     try:
         print(json.load(urllib.request.urlopen(req, timeout=60)))
     except urllib.error.HTTPError as e:
         sys.exit(json.load(e).get("error", str(e)))
     except urllib.error.URLError:
-        sys.exit("The panel is not running. Start it with: python -m jamesarm run")
+        sys.exit("The panel is not running. Start it with: python -m grabby run")
 
 
 def boards(cfg):
@@ -73,7 +73,7 @@ def plan(cfg):
     px, py = at(cx, cy)
     d.line((px - 14, py + 45, px + 14, py + 45), "black", 3)
     d.line((px, py + 31, px, py + 59), "black", 3)
-    d.text((827, 110), "JamesArm setup, seen from above", "black", big, anchor="mm")
+    d.text((827, 110), "Grabby setup, seen from above", "black", big, anchor="mm")
     notes = [
         "All distances in mm from the centre of the robot base. X = forward, Y = to the robot's left.",
         "This drawing is not to scale. Measure with a ruler.",
@@ -99,7 +99,7 @@ def running(cfg):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="jamesarm")
+    p = argparse.ArgumentParser(prog="grabby")
     p.add_argument("--config", help="settings file that overrides config.yaml")
     p.add_argument("--open", action="store_true", help="open the page in the browser")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -148,7 +148,7 @@ def main():
         if running(cfg):
             if a.open:
                 webbrowser.open(url)
-            sys.exit(f"JamesArm is already running: {url}")
+            sys.exit(f"Grabby is already running: {url}")
 
         from .server import create_app
         from .session import Session

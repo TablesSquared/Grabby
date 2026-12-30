@@ -17,6 +17,6 @@ def generate_launch_description():
         # [cheesecake] The driver refuses moves without the robot's frames
         Node(package="robot_state_publisher", executable="robot_state_publisher", namespace="mg400",
              parameters=[{"robot_description": description}]),
-        Node(package="jamesarm_ros", executable="node", output="screen",
+        Node(package="grabby_ros", executable="node", output="screen",
              parameters=[{"config": LaunchConfiguration("config")}]),
     ])

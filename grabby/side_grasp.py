@@ -308,7 +308,7 @@ def _score(items, at, grip, cfg, mount):
         close = 1 - np.clip((s.min() - SKIN - cfg["experimental"]["gap"]) / 15, 0, 1)
         closure.append(float(near * inside * close) if closes else 0.0)
         # [cheesecake] Best a bit above the middle, wrapped items higher, fingers still under the top
-        ideal = min(height - MIN_OVERLAP, WRAP_UP) if cfg["experimental"]["grab"] and width >= WRAP else 0.55 * height
+        ideal = cfg["experimental"].get("grip_at") or min(height - MIN_OVERLAP, WRAP_UP) if cfg["experimental"]["grab"] and width >= WRAP else 0.55 * height
         high.append(float(np.clip(1 - abs(grip - ideal) / (0.45 * height), 0, 1)) if closes else 0.0)
         # [cheesecake] Spare width in the hand
         fit.append(float(np.clip((most - width) / (0.5 * most), 0, 1)))
@@ -324,7 +324,8 @@ def _candidates(items, table_z, start, cfg, mount):
     best, height, _ = items[0]
     lowest = lowest_grip(cfg, mount) + e["grip_up"]
     top = max(height, lowest + MIN_OVERLAP) - MIN_OVERLAP
-    grips = [lowest] if e.get("low") else [*np.arange(lowest, top, 10), top]
+    # [cheesecake] An egg is only held at its middle
+    grips = [e["grip_at"]] if e.get("grip_at") else [lowest] if e.get("low") else [*np.arange(lowest, top, 10), top]
     # [cheesecake] Place the hand by the likeliest shape, and by the space all of them take up
     every = cv2.convexHull(np.float32(np.r_[tuple(f for f, _, _ in items)])).reshape(-1, 2)
     refs = [best] if len(items) == 1 else [best, every]
@@ -400,6 +401,8 @@ def plan_grasp(items, table_z, things, start, cfg, mount, memo=None):
     e = cfg["experimental"]
     items = [(cv2.convexHull(np.float32(f)).reshape(-1, 2), float(h), float(w)) for f, h, w in items]
     least = lowest_grip(cfg, mount) + e["grip_up"] + MIN_OVERLAP
+    if e.get("grip_at") and e["grip_at"] < least - MIN_OVERLAP:
+        raise GraspError(f"The egg sits {least - MIN_OVERLAP - e['grip_at']:.0f} mm too low for the sideways hand. Use a taller holder and set Egg height in Debug")
     if e.get("low"):
         # [cheesecake] A person chose the lowest grip whatever the height looks like
         items = [(f, max(h, least), w) for f, h, w in items]

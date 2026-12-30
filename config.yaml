@@ -38,6 +38,8 @@ hand:
     medium: {from: 30, to: 48, pose: [0, 900, 170, 230, 0, 0]}
     # [cheesecake] wrap: item rests on the palm, thumb turns round it, then index, middle and thumb push until it stops them. The pose is where Q's can stopped them
     large: {from: 48, to: 80, pose: [50, 1000, 480, 570, 0, 0], wrap: true, pinch: [0, 900, 100, 160, 0, 0]}
+    # [cheesecake] only: just for items with this name, whatever their width. n: most force per fingertip, newtons
+    egg: {from: 35, to: 60, only: egg, n: 1.0, pose: [0, 900, 170, 230, 0, 0]}
   # [cheesecake] Sideways mount, wrist centre from the flange face: mm, then degrees. Set it on the test page
   mount: {forward: 34, side: 0, up: 62, tilt: 0, turn: 0, roll: 0}
   settle_s: 0.5           # wait before checking that the fingers are still
@@ -87,7 +89,7 @@ pick:
   travel_z: 150           # flange height when crossing the table
   confirm: true           # ask before moving
 
-# [cheesecake] Look once, map, plan, then move: python -m jamesarm experimental
+# [cheesecake] Look once, map, plan, then move: python -m grabby experimental
 experimental:
   tool_below: 28          # suction cup below the flange, 0 once it is taken off
   clearance: 20           # table barrier: lowest part of the hand above the table. A slider in Debug
@@ -97,6 +99,7 @@ experimental:
   check_hold: 1           # after closing, test if the hand holds the item, open and try again if not. 0 = never open by itself. Also a tick box on the page
   scans: 5                # pictures taken at every look beside the item
   grip_up: 0              # hold items this much higher, mm. A slider in Debug
+  egg_up: 160             # middle of the egg above the table, mm. It must stand on a holder no wider than the egg. A slider in Debug
   slide: 40               # sideways move onto the item
   margin: 8               # free space around the hand on the map
   travel_z: 50            # flange height when crossing the table

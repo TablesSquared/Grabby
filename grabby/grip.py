@@ -189,19 +189,88 @@ class WrapGrip:
         return ", ".join(f"{NAMES[SENSOR[j]]} {self.done[j]}, at {self.motors['positions'][j]}, motor peak {self.peak[j]}" for j in PUSH)
 
 
+# [cheesecake] Newtons that count as the first touch of an egg, and closing per reading
+FEEL, GENTLE_STEP = 0.2, 5
+GENTLE_READS = 5
+
+
+class GentleGrip(SoftGrip):
+    """For an egg: fingers, then thumb, stop at the first light touch. Then all tighten together up to the limit. Only with working touch sensors."""
+
+    def __init__(self, hand, limit_n, max_current, ends):
+        super().__init__(hand, limit_n, max_current, ends)
+        self.firm, self.limit = limit_n, FEEL
+        self.end += TIMEOUT_S
+        self.tight, self.steady, self.still, self.far, self.load = False, 0, 0, 0, 0
+
+    def _forces(self):
+        return {j: self.touch[i]["force"] - self.zero[i] for j, i in self.used.items()}
+
+    def step(self):
+        self.touch, self.motors = self._touch(), self.hand.motors()
+        now, force, late = self.motors["positions"], self._forces(), time.monotonic() > self.end
+        for j in self.used:
+            self.peak[j] = max(self.peak[j], abs(self.motors["currents"][j]))
+        top, end = max(force.values()), False
+        closer = lambda j: min(self.ends[j], self.targets[j] + GENTLE_STEP, now[j] + LEAD)
+        if top > 1.5 * self.firm:
+            self.steady = 0
+            self.targets = [max(0, v - STEP) if j in self.used else v for j, v in enumerate(self.targets)]
+            end = late
+        elif not self.tight:
+            for j in [j for j in (2, 3) if j not in self.done] or [0]:
+                why = self._why_stop(j, force[j], now[j], late)
+                if j == 0 and "touching" not in (self.done[2], self.done[3]):
+                    # [cheesecake] Fingers met nothing, so the thumb would only hit them
+                    why = "not used"
+                if why:
+                    self.done[j], self.targets[j] = why, now[j]
+                else:
+                    self.targets[j] = closer(j)
+            self.tight = self.done.get(0) == "touching"
+            end = len(self.done) == 3 and not self.tight
+        else:
+            far = sum(now[j] for j in self.used)
+            self.far, self.still = (far, 0) if far > self.far + 3 else (self.far, self.still + 1)
+            self.load = self.load + 1 if max(abs(self.motors["currents"][j]) for j in self.used) > self.max_current else 0
+            # [cheesecake] The targets stay a little past the egg, that push holds it
+            if top >= self.firm * (0.8 if self.steady else 1) or late or self.still >= STUCK_READS or self.load >= 2:
+                self.steady += 1
+            else:
+                self.steady = 0
+                for j in self.used:
+                    self.targets[j] = closer(j)
+            end = self.steady >= GENTLE_READS
+        self.hand._go(self.targets, SPEED)
+        return end
+
+    def held(self):
+        """The thumb and a finger still feel it."""
+        self.touch = self._touch()
+        force = self._forces()
+        return self.tight and min(force[0], max(force[2], force[3])) >= FEEL / 2
+
+
 # [cheesecake] How far past the preset thumb, index and middle may go until they touch
 MORE = {0: 600, 2: 250, 3: 250}
 # [cheesecake] Index and middle may always close this far, just before they meet the thumb
 FINGERS_END = 550
 
 
-def choose(presets, width):
-    """Preset for an item this wide: own ones first, then the narrowest range, else the nearest."""
+def is_egg(name):
+    return name.lower().split()[-1:] in (["egg"], ["eggs"])
+
+
+def choose(presets, width, item=""):
+    """Preset for an item this wide: own ones first, then the narrowest range, else the nearest. An egg always gets its own grip."""
+    if is_egg(item):
+        return next(p for p in presets if p.get("only") == "egg")
+    presets = [p for p in presets if not p.get("only")]
     off = lambda p: max(p["from"] - width, width - p["to"], 0)
     return min(presets, key=lambda p: (off(p) > 0, off(p), not p["own"], p["to"] - p["from"]))
 
 
-def preset_grip(hand, pose, limit_n, max_current, wrap=False):
+def preset_grip(hand, pose, limit_n, max_current, wrap=False, gentle=False):
     """Swings the thumb behind the item with the fingers open, ready to close. Both: fingers, then thumb."""
     hand._go([0, pose[1], 0, 0, 0, 0])
     hand._wait_still()
@@ -212,4 +281,6 @@ def preset_grip(hand, pose, limit_n, max_current, wrap=False):
     if wrap:
         return WrapGrip(hand, pose, max_current)
     ends = {j: min(1000, max(pose[j] + more, FINGERS_END if j else 0)) for j, more in MORE.items()}
+    if gentle:
+        return GentleGrip(hand, limit_n, max_current, ends)
     return SoftGrip(hand, limit_n, max_current, ends, pose[0], motor_only=True)

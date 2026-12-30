@@ -11,30 +11,30 @@ from rclpy.node import Node
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-# [cheesecake] Folder that holds the jamesarm package and config.yaml
-sys.path.insert(0, os.environ.get("JAMESARM_HOME", os.getcwd()))
-from jamesarm import config
-from jamesarm.server import create_app
-from jamesarm.session import Session
+# [cheesecake] Folder that holds the grabby package and config.yaml
+sys.path.insert(0, os.environ.get("GRABBY_HOME", os.getcwd()))
+from grabby import config
+from grabby.server import create_app
+from grabby.session import Session
 
 
-class JamesArmNode(Node):
-    """/jamesarm/command (text) in, /jamesarm/status (JSON) and /jamesarm/target out."""
+class GrabbyNode(Node):
+    """/grabby/command (text) in, /grabby/status (JSON) and /grabby/target out."""
 
     def __init__(self):
-        super().__init__("jamesarm_brain")
+        super().__init__("grabby_brain")
         path = self.declare_parameter("config", "").value
         backend = self.declare_parameter("arm_backend", "ros").value
         self.cfg = config.load(path or None, {"arm": {"backend": backend}})
         self.core = Session(self.cfg)
-        self.status_pub = self.create_publisher(String, "/jamesarm/status", 10)
-        self.target_pub = self.create_publisher(PoseStamped, "/jamesarm/target", 10)
+        self.status_pub = self.create_publisher(String, "/grabby/status", 10)
+        self.target_pub = self.create_publisher(PoseStamped, "/grabby/target", 10)
         jobs, stop = MutuallyExclusiveCallbackGroup(), ReentrantCallbackGroup()
-        self.create_subscription(String, "/jamesarm/command", self.on_command, 10, callback_group=jobs)
+        self.create_subscription(String, "/grabby/command", self.on_command, 10, callback_group=jobs)
         for name in ("confirm", "cancel", "enable", "disable", "home"):
-            self.create_service(Trigger, f"/jamesarm/{name}", self.trigger(getattr(self.core, name)), callback_group=jobs)
+            self.create_service(Trigger, f"/grabby/{name}", self.trigger(getattr(self.core, name)), callback_group=jobs)
         # [cheesecake] Own group, so a running command cannot delay it
-        self.create_service(Trigger, "/jamesarm/stop", self.trigger(self.core.stop), callback_group=stop)
+        self.create_service(Trigger, "/grabby/stop", self.trigger(self.core.stop), callback_group=stop)
         self.create_timer(0.2, self.publish, callback_group=MutuallyExclusiveCallbackGroup())
 
     def trigger(self, action):
@@ -70,7 +70,7 @@ def main():
     import uvicorn
 
     rclpy.init()
-    node = JamesArmNode()
+    node = GrabbyNode()
     ex = MultiThreadedExecutor(4)
     ex.add_node(node)
     threading.Thread(target=ex.spin, daemon=True).start()
