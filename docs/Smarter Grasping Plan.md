@@ -70,7 +70,13 @@ Steps from picture to mesh in robot mm:
 
 Single-picture models invent the hidden side. Treat it as a guess and prefer grasps on the seen side.
 
-**Depth camera:** likely a bigger step than any model above, because it measures instead of guessing. For the camera at about 750 mm: Orbbec Gemini 335 (Gemini saw USD 264) or RealSense D435 (USD 314 to 375). [RealSense D405](https://store.realsenseai.com/buy-realsense-depth-camera-d405.html) is USD 325 but made for 70 to 500 mm. Shiny and clear items stay hard for all of them.
+**No new hardware** (decided 2026-12-30): the LifeCam and software only.
+
+**SAM 2.1 small, tried 2026-12-30** on 5 real LifeCam pictures of the can, against today's outline (GrabCut):
+
+- It follows the whole can. GrabCut cuts off up to 11 % on the shiny rim.
+- Its own score is 0.92 to 0.96 on the can and 0.41 to 0.56 on a box without an item, so it can refuse a false find. GrabCut always gives an outline.
+- 0.2 to 0.3 s per picture and 542 MB of GPU memory. Not yet in the app.
 
 ## Repositories to use
 
@@ -108,4 +114,4 @@ Single-picture models invent the hidden side. Treat it as a guess and prefer gra
 - Speed and memory of any of these models together with OWLv2 on this computer.
 - Depth accuracy on shiny cans with the LifeCam.
 - Training time. Measure it at step 2.
-- Prices and memory numbers without a link here come from Gemini's search.
+- Memory numbers without a link here come from Gemini's search.

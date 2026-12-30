@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from jamesarm.hand import BrainCoHand, HandError
+from grabby.hand import BrainCoHand, HandError
 
 
 class FakeRevo2:

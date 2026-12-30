@@ -1,0 +1,1530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Grabby</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f3; --panel: #ffffff; --text: #1c1c1c; --muted: #5f5f5f; --line: #cfcfcc;
+  --accent: #1f5fbf; --on-accent: #ffffff; --danger: #c4161c; --warn: #8a5300;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --panel: #202020; --text: #e8e8e8; --muted: #a5a5a5; --line: #3c3c3c;
+    --accent: #7aaaf0; --on-accent: #101418; --danger: #d9363c; --warn: #e0a94a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+h1 { font-size: 16px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 6px; }
+button, input, select { font: inherit; color: inherit; }
+button, select, input[type=text], input[type=number] {
+  min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 4px 10px;
+}
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button:disabled, input:disabled, select:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input[type=range] { accent-color: var(--accent); min-height: 36px; flex: 1; min-width: 80px; }
+
+header {
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#strip { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; min-width: 0; }
+#kind { font-weight: 700; border: 2px solid var(--line); border-radius: 4px; padding: 2px 8px; }
+#experimental { font-weight: 600; color: var(--warn); }
+#kind.real { border-color: var(--warn); color: var(--warn); }
+.bad { color: var(--danger); font-weight: 600; }
+#stop {
+  background: var(--danger); border-color: var(--danger); color: #fff; font-size: 20px; font-weight: 700;
+  min-height: 48px; min-width: 140px;
+}
+.alert { margin: 0; padding: 6px 12px; background: var(--danger); color: #fff; font-weight: 600; }
+
+body:not([data-mode=debug]) .debug, body:not([data-mode=operate]) .operate, body:not([data-mode=output]) .output, body[data-mode=output] .picture { display: none !important; }
+#tabs { display: flex; gap: 4px; }
+#tabs button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#chat { list-style: none; margin: 0; padding: 0; height: min(52vh, 480px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+#chat li { max-width: 85%; padding: 6px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow-wrap: anywhere; align-self: flex-start; }
+#chat li.you { align-self: flex-end; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#view { position: relative; height: min(46vh, 440px); min-height: 280px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+#view canvas { position: absolute; inset: 0; touch-action: none; }
+#viewnote { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 4px 8px; border-radius: 4px; background: var(--panel); }
+.check { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; padding: 10px 12px; align-items: start; }
+section, details { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.column { display: grid; gap: 8px; min-width: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+#state { margin: 0 0 6px; min-height: 20px; font-weight: 600; }
+#confirmbox { border: 2px solid var(--accent); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; }
+#confirmbox p { margin: 0 0 6px; }
+#camera { position: relative; background: #000; aspect-ratio: 16 / 9; max-height: calc(100vh - 330px); min-height: 180px; width: 100%; }
+#camera img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#camera #depth { position: absolute; inset: 0; opacity: .65; }
+#overlays { border: 0; margin: 0 0 6px; padding: 0; }
+#overlays label { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; cursor: pointer; }
+#overlays input { width: 18px; height: 18px; accent-color: var(--accent); }
+#depthbar { width: 120px; height: 12px; border-radius: 2px; background: linear-gradient(90deg, #900c00, #f66b19, #dfdf26, #4df884, #28bceb, #4662d7, #30123b); }
+#coordinfo { margin: 6px 0 0; }
+#camerarow { margin-top: 6px; }
+#cameras { flex: 1; min-width: 0; max-width: 320px; }
+#nocam { position: absolute; inset: 0; display: grid; place-items: center; color: #ddd; }
+#command { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#command input { flex: 1; min-width: 140px; }
+#reply { margin: 6px 0 0; min-height: 20px; overflow-wrap: anywhere; }
+#talk { touch-action: none; user-select: none; }
+#talk.recording { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+
+#control { display: grid; gap: 8px; }
+#control h2 { margin: 0; }
+.group { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.jog { display: grid; grid-template-columns: 24px 1fr 90px 1fr; gap: 6px; align-items: center; }
+.jog output { text-align: center; }
+.goto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.goto input { width: 100%; }
+
+#lower { grid-column: 1 / -1; display: grid; gap: 12px; }
+summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+details ol { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
+details li p { margin: 0 0 6px; }
+#log { list-style: none; margin: 0; padding: 0; height: calc(100vh - 330px); min-height: 240px; overflow: auto; overflow-wrap: anywhere; }
+#log li { display: grid; grid-template-columns: 72px 1fr; gap: 8px; padding: 2px 0; }
+#log time { color: var(--muted); }
+progress { height: 12px; accent-color: var(--accent); width: 100%; }
+#job { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#job p { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
+#stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 720px; }
+#stages li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 80px; gap: 12px; align-items: center; }
+#stages span:last-child { text-align: right; }
+#output { grid-column: 1 / -1; }
+
+#found_list label { flex-wrap: wrap; }
+#boxes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#boxes rect { fill: none; stroke: #ffd23f; stroke-width: 3; }
+#boxes .dot { fill: #fff; stroke: #000; stroke-width: 2; }
+#boxes path { stroke: #fff; stroke-width: 2; fill: none; }
+#boxes text.at { fill: #fff; }
+#boxes text { fill: #ffd23f; font: 600 24px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 5px; }
+#scan { display: flex; flex-wrap: wrap; gap: 8px; }
+#scan input[type=text] { flex: 1; min-width: 140px; }
+#found_list { list-style: none; margin: 8px 0 0; padding: 0; }
+#found_list label { display: flex; gap: 10px; align-items: center; min-height: 32px; cursor: pointer; }
+#found_list input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+#legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; }
+#legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border: 1px solid var(--line); background: var(--key); }
+#hits, #seen { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#hits polygon { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; outline: none; }
+#hits polygon:hover, #hits polygon:focus-visible { stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+#seen rect { fill: none; stroke: #4df884; stroke-width: 3; }
+#seen polygon { fill: none; stroke: #ffd23f; stroke-width: 3; }
+#seen text { fill: #4df884; font: 600 24px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 5px; }
+#moves { margin: 0; padding-left: 28px; max-height: 200px; overflow: auto; position: relative; }
+#moves li[aria-current] { font-weight: 700; background: var(--bg); box-shadow: inset 3px 0 var(--accent); }
+.tune { display: grid; grid-template-columns: minmax(0, 1fr) 56px; column-gap: 8px; align-items: center; }
+.tune input { grid-column: 1; width: 100%; }
+.tune output { text-align: right; }
+.tune label, .tune small { grid-column: 1 / -1; }
+
+.warn { color: var(--warn); font-weight: 600; }
+.group p { margin: 0; overflow-wrap: anywhere; }
+.joint { display: grid; grid-template-columns: 80px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+.joint input { width: 100%; }
+.force { display: grid; grid-template-columns: 48px minmax(0, 1fr) 52px minmax(0, 72px); gap: 8px; align-items: center; min-height: 24px; overflow-wrap: anywhere; }
+.track { position: relative; height: 14px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); }
+.fill { height: 100%; width: 0; border-radius: 3px; background: var(--accent); }
+.fill.over { background: var(--danger); }
+.mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+#presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#presets li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#presets span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#record input[type=text] { flex: 1; min-width: 140px; }
+#record input[type=number] { width: 80px; }
+
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  header { align-items: flex-start; }
+  #stop { min-width: 96px; }
+  #stages li { grid-template-columns: 110px minmax(0, 1fr) 64px; }
+}
+@media (max-width: 600px) { #strip { flex-basis: 100%; } }
+</style>
+</head>
+<body data-mode="operate">
+<header>
+  <h1>Grabby</h1>
+  <div id="tabs" role="group" aria-label="View">
+    <button type="button" data-mode="operate">Operate</button>
+    <button type="button" data-mode="debug">Debug</button>
+    <button type="button" data-mode="output">Output</button>
+  </div>
+  <div id="strip" role="status">
+    <span id="kind">Connecting</span>
+    <span id="experimental" hidden>Experimental</span>
+    <span id="enabled"></span>
+    <span id="moving"></span>
+    <span id="armerror" class="bad"></span>
+  </div>
+  <button id="enable" type="button">Enable</button>
+  <button id="disable" type="button">Disable</button>
+  <button id="reset" type="button" title="Motors off, clears errors and stuck jobs, connects again">Reset arm</button>
+  <button id="stop" type="button" aria-keyshortcuts="Escape" title="Stop (Esc)">Stop</button>
+  <div id="job" hidden>
+    <p><span id="jobtext"></span><span id="jobleft" class="num"></span></p>
+    <progress id="jobbar" max="1" aria-labelledby="jobtext"></progress>
+  </div>
+</header>
+<p id="offline" class="alert" role="alert" hidden>No connection to the server. Controls are off. Stop still tries to send.</p>
+<p id="stopfail" class="alert" role="alert" hidden>Stop did not reach the arm. Use the emergency stop button on the robot.</p>
+
+<main>
+  <div class="column picture">
+    <section aria-label="Camera and commands">
+      <p id="state" aria-live="polite"></p>
+      <div id="confirmbox" hidden>
+        <p id="found" class="num"></p>
+        <div class="row">
+          <button id="pick" type="button" class="primary">Pick it up</button>
+          <button id="ignorered" type="button" class="primary" hidden>Ignore red and plan again</button>
+          <button id="cancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <fieldset id="overlays" class="row debug" aria-label="Show on the picture">
+        <label><input id="showobjects" type="checkbox" checked>Objects</label>
+        <label><input id="showdepth" type="checkbox">Depth</label>
+        <label><input id="showcoords" type="checkbox">Coordinates</label>
+        <span id="depthkey" class="row num" hidden><span id="near"></span><span id="depthbar"></span><span id="far"></span></span>
+        <span id="depthinfo" class="muted" role="status"></span>
+      </fieldset>
+      <div id="camera">
+        <img id="frame" alt="Top view of the table" hidden>
+        <img id="depth" class="debug" alt="Depth estimate" hidden>
+        <svg id="boxes" class="debug" aria-hidden="true"></svg>
+        <svg id="seen" class="debug" aria-hidden="true" hidden></svg>
+        <svg id="hits" role="group" aria-label="Obstacles. Press one to ignore it or use it again" hidden></svg>
+        <div id="nocam">No camera image</div>
+      </div>
+      <p id="legend" class="muted" hidden><span><i style="--key:#2fbf4f"></i>green item</span><span><i style="--key:#ffd23f"></i>yellow obstacle</span><span><i style="--key:#e0242b"></i>red in the way</span><span><i style="--key:#8b8f96"></i>grey ignored</span><span><i style="--key:#1f6fe5"></i>blue path</span></p>
+      <p id="coordinfo" class="muted debug" hidden></p>
+      <label id="lowrow" class="check" hidden><input id="low" type="checkbox">Low grip: pick at the bottom, below the usual Z limit</label>
+      <label id="methodrow" class="check" hidden>Items 48 mm and wider <select id="method"><option value="1">Grab: against the palm</option><option value="0">Pinch: with the fingertips</option></select></label>
+      <label id="holdrow" class="check" hidden><input id="holdcheck" type="checkbox">Hold check: open the hand and try again if it seems empty. Off: it stays closed</label>
+      <label id="smartrow" class="check" hidden><input id="smart" type="checkbox">Learned grasp: adjusted by what was learned in simulation</label>
+      <div id="holdingrow" class="row" hidden><strong id="holdingtext"></strong><button id="letgo" type="button">Open hand</button></div>
+      <div id="camerarow" class="row">
+        <label for="cameras">Camera</label>
+        <select id="cameras"></select>
+        <button id="refreshcam" type="button">Refresh</button>
+      </div>
+      <p id="reply" aria-live="polite"></p>
+    </section>
+    <section id="tunebox" class="debug column" aria-labelledby="tunetitle" hidden>
+      <h2 id="tunetitle" style="margin: 0">Detection sliders</h2>
+      <div id="sliders" class="column"></div>
+      <div class="row">
+        <button id="looknow" type="button" class="primary">Look now</button>
+        <button id="tunereset" type="button">Reset</button>
+        <label class="check"><input id="seenshow" type="checkbox" checked>Show on the picture</label>
+      </div>
+      <p id="seeninfo" class="muted num" style="margin: 0" role="status"></p>
+    </section>
+    <section class="debug" aria-labelledby="itemstitle">
+      <h2 id="itemstitle">Items on the table</h2>
+      <form id="scan">
+        <input id="scanitems" type="text" aria-label="Items to look for, separated by commas" maxlength="600" autocomplete="off">
+        <button id="scango" class="primary">Scan</button>
+        <label class="check"><input id="keep" type="checkbox">Keep scanning</label>
+      </form>
+      <p id="scaninfo" class="muted" style="margin: 8px 0 0" aria-live="polite"></p>
+      <ul id="found_list"></ul>
+    </section>
+  </div>
+
+  <section class="operate column" aria-labelledby="chattitle">
+    <h2 id="chattitle">Talk to the arm</h2>
+    <ul id="chat" tabindex="0" aria-live="polite"></ul>
+    <form id="command">
+      <input id="text" type="text" aria-label="Message" placeholder="pick up the red cup" maxlength="500" autocomplete="off">
+      <button id="send" class="primary">Send</button>
+      <button id="talk" type="button">Hold to talk</button>
+    </form>
+  </section>
+
+  <section id="control" class="debug" aria-label="Direct control">
+    <h2>Arm</h2>
+    <div id="view" role="group" aria-label="3D model of the arm. Drag the arm to choose a position"><p id="viewnote">Loading 3D model</p></div>
+    <p id="dragnote" class="muted" style="margin:0" role="status"></p>
+    <div id="movesgroup" class="group" hidden>
+      <div class="row"><h2>Planned moves</h2><span id="gripname" class="muted"></span></div>
+      <p class="muted" style="margin:0"><strong>Preview only. The arm is not moving.</strong></p>
+      <div class="row">
+        <button id="play" type="button">Play</button>
+        <input id="scrub" type="range" min="0" max="0" step="100" value="0" aria-label="Position in the planned moves">
+        <button id="pickhere" type="button" class="primary">Pick it up</button>
+        <button id="cancelhere" type="button">Cancel</button>
+      </div>
+      <div id="palmbox"></div>
+      <p id="palminfo" class="muted num" style="margin:0" role="status"></p>
+      <ol id="moves"></ol>
+    </div>
+    <div class="row">
+      <button id="go" type="button" class="primary">Move arm here</button>
+      <button id="fill" type="button">Reset preview</button>
+      <button id="home" type="button">Home</button>
+      <select id="look" aria-label="Viewpoint"><option value="area">Whole setup</option><option value="robot">Arm</option><option value="hand">Hand</option><option value="top">Top</option></select>
+    </div>
+    <div class="goto">
+      <label>X mm<input id="gx" type="number" step="any"></label>
+      <label>Y mm<input id="gy" type="number" step="any"></label>
+      <label>Z mm<input id="gz" type="number" step="any"></label>
+      <label>R deg<input id="gr" type="number" step="any"></label>
+    </div>
+    <label class="row">Speed
+      <input id="speed" type="range" min="1" max="100" value="1">
+      <output id="speedout" class="num"></output>
+    </label>
+    <div class="group">
+      <div class="row">
+        <h2>Small steps</h2>
+        <label>Step <select id="mm"><option value="1">1 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="50">50 mm</option></select></label>
+        <label>Turn <select id="deg"><option value="1">1 deg</option><option value="5" selected>5 deg</option><option value="15">15 deg</option><option value="45">45 deg</option></select></label>
+      </div>
+      <div id="jog" class="column"></div>
+    </div>
+    <div class="group">
+      <div class="row">
+        <h2>Hand</h2>
+        <button id="open" type="button">Open</button>
+        <button id="grab" type="button" title="Against the palm: index, middle, then thumb, until the item stops them">Grab</button>
+        <button id="pinch" type="button" title="With the fingertips">Pinch</button>
+        <button id="zero_touch" type="button">Zero sensors</button>
+      </div>
+      <p id="handerr" class="bad" role="status" hidden></p>
+      <p id="toucherr" class="bad" role="status" hidden></p>
+      <p id="handwhy" class="warn" role="status" hidden></p>
+      <div id="joints" class="column num"></div>
+      <label class="joint">Speed<input id="fspeed" type="range" min="5" max="100" value="15"><output id="fspeedout" class="num">15%</output></label>
+      <div id="forces" class="column num"></div>
+      <label class="joint">Force limit<input id="limit" type="range" min="0.1" max="5" step="0.1" value="1"><output id="limitout" class="num"></output></label>
+    </div>
+    <div class="group">
+      <h2>Grip presets</h2>
+      <ul id="presets" class="num"></ul>
+      <h2>Record where the fingers are now</h2>
+      <form id="record" class="row">
+        <input id="pname" type="text" aria-label="Preset name" placeholder="name" maxlength="40" autocomplete="off" required>
+        <label>from <input id="pfrom" type="number" min="0" step="any" required></label>
+        <label>to <input id="pto" type="number" min="0" step="any" required> mm</label>
+        <button id="precord">Record preset</button>
+      </form>
+      <p class="muted">Pose the fingers around the item with the sliders, then record. Thumb, index and middle are used; ring and little stay open.</p>
+    </div>
+    <div class="group">
+      <h2>Table barrier</h2>
+      <p id="barrier" class="num"></p>
+      <div class="row">
+        <button id="barrierhere" type="button">Set barrier here</button>
+        <button id="findlow" type="button">Find lowest point</button>
+        <button id="barriercalc" type="button">Use calculated</button>
+      </div>
+      <div id="findbox" class="row" hidden>
+        <button data-dz="-5" type="button">Down 5 mm</button>
+        <button data-dz="-1" type="button">Down 1 mm</button>
+        <button data-dz="1" type="button">Up 1 mm</button>
+        <button data-dz="5" type="button">Up 5 mm</button>
+        <p class="muted">The barrier is off for these steps. Go down until the hand is just above the table, then press Set barrier here. Keep a hand on the emergency stop.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="lower" class="debug">
+    <section id="learnbox" hidden>
+      <h2>Camera position</h2>
+      <p>The arm moves to 12 spots in front of it while the camera watches the arm itself. No stickers or markers. The arm must be in the picture, or nothing moves. Clear anything taller than 200 mm and keep everyone out of reach. Do this again whenever the camera or robot is moved.</p>
+      <div class="row"><button id="learn" type="button">Learn camera position</button><span id="learninfo" class="num" role="status"></span></div>
+    </section>
+    <details>
+      <summary>Calibration with markers</summary>
+      <ol>
+        <li>
+          <h2>Lens</h2>
+          <p>Hold the printed board in view at different angles and take at least 15 photos.</p>
+          <div class="row">
+            <button id="photo" type="button">Take photo</button>
+            <button id="lens" type="button">Calculate</button>
+            <button id="clear" type="button">Clear</button>
+            <span id="lensinfo" class="num"></span>
+          </div>
+        </li>
+        <li>
+          <h2>Table</h2>
+          <p>Keep all table markers uncovered and in view, then find them.</p>
+          <div class="row">
+            <button id="table" type="button">Find markers</button>
+            <span id="tableinfo" class="num"></span>
+          </div>
+        </li>
+        <li>
+          <h2>Robot</h2>
+          <p>Touch each marker centre with the pointer, record it, then calculate.</p>
+          <div id="markers" class="column"></div>
+          <div class="row" style="margin-top: 6px">
+            <button id="robot" type="button">Calculate</button>
+            <span id="robotinfo" class="num"></span>
+          </div>
+        </li>
+      </ol>
+    </details>
+  </div>
+
+  <div id="output" class="output column">
+    <section id="stagebox" hidden>
+      <h2 id="stagetitle"></h2>
+      <ul id="stages" class="num"></ul>
+    </section>
+    <section aria-labelledby="logtitle">
+      <h2 id="logtitle">Output</h2>
+      <ul id="log" class="num" tabindex="0"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const AXES = ["x", "y", "z", "r"];
+const HEADERS = {"X-Grabby": "1"};
+let status = null, online = false, inflight = 0, moving = false;
+let seq = 0, applied = 0;
+const dragging = new Set();
+
+const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+const fmt = (v, unit) => Number.isFinite(v) ? v.toFixed(1) + (unit ? " " + unit : "") : "-";
+
+async function refresh() {
+  const n = ++seq;
+  let data = null;
+  try {
+    const res = await fetch("/api/status", {signal: AbortSignal.timeout(3000)});
+    if (res.ok) data = await res.json();
+  } catch {}
+  if (n < applied) return;
+  applied = n;
+  online = data !== null;
+  if (data) status = data;
+  // [cheesecake] A restarted server can reuse a plan number
+  if (!online) frameKey = null;
+  else { syncPlan(); loadTune(); }
+  render();
+}
+
+async function poll() {
+  try { await refresh(); }
+  finally { setTimeout(poll, document.hidden ? 1000 : 300); }
+}
+
+async function send(path, body, type, signal) {
+  const headers = {...HEADERS};
+  if (type) headers["Content-Type"] = type;
+  const res = await fetch("/api/" + path, {method: "POST", headers, body, signal});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
+  return data;
+}
+
+// [cheesecake] Capped so the browser always has a free connection for Stop
+let resetting = false;
+async function post(path, body, type = "application/json") {
+  if (inflight >= 2) { set("reply", "Still busy with earlier requests"); return null; }
+  inflight++;
+  render();
+  try {
+    const payload = body instanceof Blob ? body : JSON.stringify(body || {});
+    return await send(path, payload, type);
+  } catch (e) {
+    set("reply", e.message);
+    return null;
+  } finally {
+    await refresh();
+    inflight--;
+    render();
+  }
+}
+
+// [cheesecake] One move at a time, so one click is one step
+async function move(path, body) {
+  if (moving) return;
+  moving = true;
+  set("reply", "");
+  try { await post(path, body); }
+  finally { moving = false; render(); }
+}
+
+async function stop() {
+  dropRecording();
+  $("stopfail").hidden = true;
+  try {
+    await send("stop");
+    set("reply", "Stop sent");
+  } catch (e) {
+    $("stopfail").hidden = false;
+    set("reply", "Stop failed: " + e.message);
+  }
+  refresh();
+}
+
+function render() {
+  const s = status, arm = s ? s.arm : {};
+  $("offline").hidden = online || (!s && applied === 0);
+  const real = s && s.arm_backend !== "sim";
+  set("kind", !online ? "Not connected" : real ? "Real arm" : "Simulated arm");
+  $("kind").className = online && real ? "real" : "";
+  $("experimental").hidden = $("learnbox").hidden = !(s && s.experimental);
+  $("lowrow").hidden = !(s && s.experimental);
+  $("methodrow").hidden = !(s && s.experimental && "grab" in s.experimental);
+  $("holdrow").hidden = !(s && s.experimental && "check_hold" in s.experimental);
+  $("smartrow").hidden = !(s && s.experimental && s.experimental.smart && s.experimental.smart.ready);
+  if (!smartSending && !$("smartrow").hidden) $("smart").checked = s.experimental.smart.on;
+  const holds = s && s.experimental && s.experimental.holding;
+  $("holdingrow").hidden = !holds;
+  set("holdingtext", holds ? "Holding: " + holds : "");
+  if (s && s.experimental) { set("learninfo", s.experimental.learned); if (!lowSending) $("low").checked = s.experimental.low; if (!holdSending) $("holdcheck").checked = s.experimental.check_hold; if (!methodSending) $("method").value = s.experimental.grab ? "1" : "0"; }
+  set("enabled", !online ? "" : !arm.connected ? "Arm not connected" : arm.enabled ? "Enabled" : "Disabled");
+  set("moving", !online ? "" : arm.moving ? "Moving" : "Not moving");
+  set("armerror", !online ? "" : [arm.stopped ? "Stopped. Press Enable to continue." : "", arm.error ? "Error: " + arm.error : ""].filter(Boolean).join(" "));
+
+  const busy = moving || !s || s.busy || arm.moving;
+  const idle = online && !busy;
+  const ready = idle && arm.enabled;
+  $("learn").disabled = !ready;
+  $("letgo").disabled = !idle;
+  $("low").disabled = !idle;
+  $("holdcheck").disabled = !online;
+  $("method").disabled = !idle || replanning || methodSending;
+  $("smart").disabled = !idle || replanning || smartSending;
+  for (const b of document.querySelectorAll("#jog button, #home")) b.disabled = !ready;
+  for (const id of ["photo", "lens", "clear", "table", "robot", "speed"]) $(id).disabled = !idle;
+  for (const b of document.querySelectorAll("#markers button")) b.disabled = !idle;
+  $("enable").disabled = !idle || (arm.enabled && !arm.stopped);
+  $("reset").disabled = !online || resetting;
+  for (const id of ["disable", "send", "text", "talk", "cancel"]) $(id).disabled = !online;
+  $("go").disabled = !ready || !preview;
+  $("fill").disabled = !preview;
+  if (!planId()) due = 0;
+  const stale = replanning || planId() < due || (!!planId() && !plan);
+  $("pick").disabled = !ready || ignoring || stale;
+  $("ignorered").disabled = !online || ignoring;
+  $("looknow").disabled = $("tunereset").disabled = !online;
+  renderFingers(idle, ready, !!arm.connected);
+  if (!s) return;
+
+  set("state", online ? s.state.charAt(0).toUpperCase() + s.state.slice(1) + [s.item, s.step, s.message].filter(Boolean).map(t => ". " + t).join("") : "Not connected");
+
+  const t = s.target, blocked = s.state === "blocked", asking = online && (blocked || (s.state === "confirm" && !!t));
+  $("confirmbox").hidden = !asking;
+  $("pick").hidden = blocked;
+  $("ignorered").hidden = !blocked;
+  if (blocked) set("found", (plan && plan.blocked) || s.message || "Something is in the way");
+  else if (t) set("found", `Found ${t.label}: X ${fmt(t.x)}, Y ${fmt(t.y)}, Z ${fmt(t.z)} mm, turn ${fmt(t.yaw, "deg")}. Height ${fmt(t.height, "mm")}, width ${fmt(t.width, "mm")}.` + (plan && plan.ignored > 0 ? ` Ignoring ${plan.ignored} obstacles.` : ""));
+  $("legend").hidden = !(asking && planId());
+  renderHits(asking);
+  renderMoves();
+  renderSeen();
+
+  $("cameras").disabled = $("refreshcam").disabled = !idle;
+  if (s.camera && (s.camera !== cameraNow || s.camera_ok !== cameraOk)) { cameraNow = s.camera; cameraOk = s.camera_ok; listCameras(); }
+  set("nocam", s.camera_ok ? "No camera image" : "Camera disconnected, trying to reconnect");
+  if (!s.camera_ok) showCamera(false);
+  AXES.forEach((a, i) => set("pose-" + a, fmt(arm.pose[i], a === "r" ? "deg" : "mm")));
+
+  if (!dragging.has("speed")) { $("speed").value = s.speed; set("speedout", s.speed + "%"); }
+  if (!preview) for (const [i, a] of AXES.entries()) if (document.activeElement !== $("g" + a)) $("g" + a).value = arm.connected ? arm.pose[i].toFixed(1) : "";
+  if (view3d) {
+    const setup = JSON.stringify(s.setup);
+    if (setup !== setupKey) { setupKey = setup; view3d.setSetup(s.setup); }
+    view3d.setItems(s.found && s.found.frame === "robot" ? s.found.items.filter(i => i.at && !hiddenItems.has(i.label)) : []);
+    view3d.setPlan(plan || { path: [], things: [] });
+    view3d.setPose(online && arm.connected ? arm.pose : null);
+    const c = s.hand.closed * 1000;
+    const f = online ? fingers : null;
+    view3d.update(online ? arm.joints : null, (f && f.positions) || [c, s.hand.thumb_turn, c, c, c, c], (f && f.touch) || null, Number($("limit").value));
+    // [cheesecake] The preview is done once the arm is there
+    if (preview && !moving && preview.every((v, i) => Math.abs(v - arm.pose[i]) < 0.5)) setPreview(null);
+  }
+  set("dragnote", dragNote || (preview ? "Blue is the preview. Check the path is clear, then press Move arm here." : "Drag the arm or its arrows. The arm itself stays still until you press Move arm here."));
+  renderChat(s.chat || []);
+  renderCalib(s.calib, idle);
+  renderLog(s.log);
+  renderProgress(s.progress, s.step);
+  renderFound(s, idle);
+}
+
+let setupKey = "", view3d = null, preview = null, dragNote = "";
+function setPreview(pose, note = "") {
+  if (pose) stopMoves();
+  if (view3d) note = view3d.setPreview(pose) || note;
+  if (!note || pose === null) preview = pose;
+  dragNote = note;
+  render();
+}
+function previewMoved(pose, note) {
+  stopMoves();
+  preview = pose; dragNote = note;
+  if (pose) AXES.forEach((a, i) => { $("g" + a).value = pose[i].toFixed(1); });
+  render();
+}
+
+// [cheesecake] Plan of the current pick, fetched once per plan number
+let plan = null, planAsked = 0, ignoring = false;
+const planId = () => (status && status.experimental && status.experimental.plan) || 0;
+const STILL = ["confirm", "blocked", "picking"];
+const NS = "http://www.w3.org/2000/svg";
+const shape = (name, attrs) => {
+  const el = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+
+async function syncPlan() {
+  const id = planId();
+  if (plan && plan.id !== id) plan = null;
+  if (!id || plan || planAsked === id) return;
+  planAsked = id;
+  try {
+    const res = await fetch("/api/plan", {signal: AbortSignal.timeout(5000)});
+    if (res.ok) {
+      const d = await res.json();
+      if (d.id === planId()) { plan = d; render(); }
+    }
+  } catch {}
+  if (planAsked === id) planAsked = 0;
+}
+
+async function ignore(ids, on) {
+  if (ignoring) return;
+  ignoring = true;
+  set("reply", "");
+  try { await post("ignore", {ids, on}); }
+  finally { ignoring = false; render(); }
+}
+
+// [cheesecake] Clickable obstacles. Largest first, so the smallest one under the pointer is on top
+let hitsKey = null;
+function renderHits(asking) {
+  const show = asking && !!plan && plan.id === planId(), svg = $("hits");
+  svg.toggleAttribute("hidden", !show);
+  if (!show || hitsKey === plan) return;
+  hitsKey = plan;
+  const focused = document.activeElement && document.activeElement.parentNode === svg ? document.activeElement.dataset.id : null;
+  const area = p => Math.abs(p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - u * y; }, 0)) / 2;
+  svg.setAttribute("viewBox", `0 0 ${plan.size[0]} ${plan.size[1]}`);
+  svg.replaceChildren(...[...plan.obstacles].sort((a, b) => area(b.px) - area(a.px)).map(o => {
+    const name = `${o.label}: ${o.state}. ${o.state === "ignored" ? "Use it again" : "Ignore it"}`;
+    const el = shape("polygon", {points: o.px.join(" "), tabindex: 0, role: "button", "aria-label": name, "data-id": o.id});
+    const toggle = () => ignore([o.id], o.state !== "ignored");
+    const title = shape("title", {});
+    title.textContent = name;
+    el.append(title);
+    el.onclick = toggle;
+    el.onkeydown = e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) toggle();
+    };
+    return el;
+  }));
+  if (focused !== null) { const el = [...svg.children].find(c => c.dataset.id === focused); if (el) el.focus(); }
+}
+
+// [cheesecake] Preview of the planned moves. Only poses the see-through arm, never sends a command
+let movesFor = 0, playedFor = 0, track = [], total = 0, at = 0, playing = 0, shown = false;
+function buildTrack() {
+  let last = null, closed = status.hand.closed, hold = fingers && fingers.positions;
+  total = 0;
+  track = plan.moves.map(m => {
+    const poses = m.poses.length ? [last || m.poses[0], ...m.poses] : [last || status.arm.pose];
+    const along = [0];
+    for (let i = 1; i < poses.length; i++) along.push(along[i - 1] + Math.hypot(...[0, 1, 2, 3].map(k => poses[i][k] - poses[i - 1][k])));
+    // [cheesecake] About 1 s a move, long ones a bit more
+    const ms = Math.round(10 + Math.min(15, along[along.length - 1] / 40)) * 100;
+    const step = {poses, along, ms, start: total, from: closed, to: m.closed, ff: hold || m.fingers, tf: m.fingers};
+    hold = m.fingers;
+    total += ms;
+    last = poses[poses.length - 1];
+    closed = m.closed;
+    return step;
+  });
+  $("scrub").max = total;
+  $("moves").replaceChildren(...plan.moves.map(m => {
+    const li = document.createElement("li");
+    li.textContent = m.text;
+    return li;
+  }));
+}
+
+function showMove() {
+  let n = track.findIndex(s => at < s.start + s.ms);
+  if (n < 0) n = track.length - 1;
+  const step = track[n], f = Math.min(1, Math.max(0, (at - step.start) / step.ms));
+  const want = f * step.along[step.along.length - 1];
+  let i = 1;
+  while (i < step.along.length - 1 && step.along[i] < want) i++;
+  const a = step.poses[i - 1] || step.poses[0], b = step.poses[i] || a, gap = step.along[i] - step.along[i - 1];
+  const mix = gap > 0 ? (want - step.along[i - 1]) / gap : 1;
+  shown = true;
+  if (view3d) view3d.setMove(a.map((v, k) => v + (b[k] - v) * mix), step.from + (step.to - step.from) * f, status.hand.thumb_turn, step.tf && step.tf.map((v, k) => step.ff[k] + (v - step.ff[k]) * f));
+  $("scrub").value = at;
+  $("scrub").setAttribute("aria-valuetext", `Step ${n + 1} of ${track.length}: ${plan.moves[n].text}`);
+  [...$("moves").children].forEach((li, k) => {
+    if (k !== n) li.removeAttribute("aria-current");
+    else if (!li.hasAttribute("aria-current")) {
+      li.setAttribute("aria-current", "step");
+      const box = $("moves");
+      if (li.offsetTop < box.scrollTop || li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = li.offsetTop;
+    }
+  });
+}
+
+function pauseMoves() {
+  cancelAnimationFrame(playing);
+  playing = 0;
+  set("play", "Play");
+}
+
+function stopMoves() {
+  pauseMoves();
+  at = 0;
+  $("scrub").value = 0;
+  for (const li of $("moves").children) li.removeAttribute("aria-current");
+  if (shown && view3d) view3d.setMove(null);
+  shown = false;
+}
+
+// [cheesecake] The drag preview goes first, so Move arm here cannot point at something no longer shown
+function takeArm() {
+  if (preview || dragNote) setPreview(null);
+}
+
+$("play").onclick = () => {
+  if (playing) return pauseMoves();
+  takeArm();
+  if (at >= total) at = 0;
+  let before = null;
+  const tick = now => {
+    at = Math.min(total, at + (before === null ? 0 : Math.min(500, now - before)));
+    before = now;
+    showMove();
+    if (at >= total || document.body.dataset.mode !== "debug") pauseMoves();
+    else playing = requestAnimationFrame(tick);
+  };
+  set("play", "Pause");
+  playing = requestAnimationFrame(tick);
+};
+$("scrub").oninput = () => {
+  const value = Number($("scrub").value);
+  pauseMoves();
+  takeArm();
+  at = value;
+  showMove();
+};
+
+function renderMoves() {
+  const id = plan && plan.moves.length && status.state !== "picking" ? plan.id : 0;
+  if (id !== movesFor) {
+    stopMoves();
+    movesFor = id;
+    if (id) buildTrack();
+  }
+  $("movesgroup").hidden = !id;
+  set("gripname", id && plan.grip ? "Grip: " + plan.grip : "");
+  set("palminfo", !id ? "" : replanning || planId() < due ? "Planning again" : palmError || `Item is ${plan.palm.toFixed(0)} mm from the palm in this plan`);
+  $("play").disabled = $("scrub").disabled = !view3d;
+  $("pickhere").hidden = $("pick").hidden;
+  $("pickhere").disabled = $("pick").disabled;
+  $("cancelhere").disabled = $("cancel").disabled;
+  // [cheesecake] A new plan plays once by itself, on the see-through arm only
+  if (id && id !== playedFor && view3d && !preview && document.body.dataset.mode === "debug") {
+    playedFor = id;
+    $("movesgroup").scrollIntoView({block: "nearest"});
+    if (!playing) $("play").onclick();
+  }
+}
+$("pickhere").onclick = () => $("pick").click();
+$("cancelhere").onclick = () => $("cancel").click();
+
+// [cheesecake] Detection sliders and the trial look. One request at a time, the newest value wins
+// [cheesecake] due: plan number the last slider change made. Picking waits until that plan is shown
+let replanning = false, due = 0, palmError = "";
+let tuneState = 0, tuneBody = null, tuneTimer = 0, want = null, looking = false, seen = null;
+async function loadTune() {
+  if (tuneState || document.body.dataset.mode !== "debug") return;
+  tuneState = 1;
+  try {
+    const res = await fetch("/api/tune", {signal: AbortSignal.timeout(5000)});
+    if (res.status === 404) return;
+    if (!res.ok) throw new Error();
+    buildSliders((await res.json()).items);
+  } catch { tuneState = 0; }
+}
+
+function buildSliders(items) {
+  // [cheesecake] On or off settings have their own tick box
+  items = items.filter(i => i.max > 1 || i.step < 1);
+  const rows = items.map(item => {
+    const row = document.createElement("div"), label = document.createElement("label"), input = document.createElement("input");
+    const out = document.createElement("output"), hint = document.createElement("small");
+    row.className = "tune";
+    input.id = "tune-" + item.key;
+    input.type = "range";
+    for (const k of ["min", "max", "step", "value"]) input[k] = item[k];
+    label.htmlFor = input.id;
+    label.textContent = item.name;
+    out.className = "num";
+    out.textContent = input.value;
+    hint.className = "muted";
+    hint.id = input.id + "-hint";
+    hint.textContent = item.hint;
+    input.setAttribute("aria-describedby", hint.id);
+    input.oninput = () => {
+      out.textContent = input.value;
+      tuneBody = {values: {...(tuneBody && tuneBody.values), [item.key]: Number(input.value)}};
+      clearTimeout(tuneTimer);
+      tuneTimer = setTimeout(() => {
+        tuneTimer = 0;
+        if ($("seenshow").checked) want = want === false ? false : true;
+        pump();
+      }, 250);
+      if (item.key === "gap") { replanning = true; palmError = ""; render(); }
+    };
+    row.append(label, input, out, hint);
+    return row;
+  });
+  // [cheesecake] Palm distance sits with the planned moves, where its effect shows
+  const palm = items.findIndex(i => i.key === "gap");
+  $("palmbox").replaceChildren(...(palm < 0 ? [] : rows.splice(palm, 1)));
+  $("sliders").replaceChildren(...rows);
+  $("tunebox").hidden = !items.length;
+}
+
+async function pump() {
+  if (looking || tuneTimer) return;
+  // [cheesecake] Counts against post()'s two, so Stop keeps a free connection
+  if (inflight >= 2) { setTimeout(pump, 200); return; }
+  looking = true;
+  inflight++;
+  try {
+    while (!tuneTimer && (tuneBody || want !== null)) {
+      if (tuneBody) {
+        const body = tuneBody;
+        tuneBody = null;
+        const d = await send("tune", JSON.stringify(body), "application/json", AbortSignal.timeout(40000));
+        if (planId()) due = d.plan || 0;
+        for (const item of d.items) {
+          const input = $("tune-" + item.key);
+          if (!input || tuneTimer || tuneBody) continue;
+          input.value = item.value;
+          input.nextElementSibling.textContent = input.value;
+        }
+      } else if (STILL.includes(status && status.state)) {
+        want = null;
+      } else {
+        const again = want;
+        want = null;
+        set("seeninfo", "Looking");
+        const d = await send("preview", JSON.stringify({again}), "application/json", AbortSignal.timeout(60000));
+        if (!STILL.includes(status && status.state)) { seen = d; drawSeen(); }
+      }
+    }
+  } catch (e) {
+    tuneBody = want = null;
+    set("seeninfo", e.message);
+    palmError = e.message;
+    // [cheesecake] Show the values the arm really uses
+    tuneState = 0;
+    loadTune();
+  } finally {
+    looking = false;
+    replanning = !!(tuneTimer || tuneBody);
+    inflight--;
+    render();
+    if (tuneBody || want !== null) pump();
+  }
+}
+
+function drawSeen() {
+  const svg = $("seen"), n = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  svg.setAttribute("viewBox", `0 0 ${seen.size[0]} ${seen.size[1]}`);
+  svg.replaceChildren(...seen.obstacles.map(p => shape("polygon", {points: p.join(" ")})), ...seen.items.flatMap(i => {
+    const [x1, y1, x2, y2] = i.box, text = shape("text", {x: x1, y: y1 < 32 ? y1 + 26 : y1 - 8});
+    text.textContent = `${i.label} ${i.score.toFixed(2)}`;
+    return [shape("rect", {x: x1, y: y1, width: x2 - x1, height: y2 - y1}), text];
+  }));
+  set("seeninfo", `${n(seen.items.length, "item")}, ${n(seen.obstacles.length, "obstacle")}, ${seen.took_s.toFixed(1)} s, at ${seen.t}`);
+}
+
+function renderSeen() {
+  const still = STILL.includes(status.state);
+  // [cheesecake] Old boxes must not come back after a pick
+  if (still && seen) { seen = null; set("seeninfo", ""); }
+  const show = !!seen && $("seenshow").checked;
+  $("seen").toggleAttribute("hidden", !show);
+  $("boxes").toggleAttribute("hidden", show || (still && !!planId()));
+}
+
+$("looknow").onclick = () => { want = false; pump(); };
+$("tunereset").onclick = () => {
+  clearTimeout(tuneTimer);
+  tuneTimer = 0;
+  tuneBody = {reset: true};
+  replanning = !!planId();
+  palmError = "";
+  if ($("seenshow").checked) want = want === false ? false : true;
+  pump();
+};
+$("seenshow").onchange = render;
+
+let chatKey = "";
+function renderChat(chat) {
+  const key = JSON.stringify([chat, waiting]);
+  if (key === chatKey) return;
+  chatKey = key;
+  const lines = chat.length ? [...chat] : [{who: "arm", text: "Tell me what to pick up, or ask what I can see."}];
+  if (waiting) lines.push({who: "arm", text: "..."});
+  $("chat").replaceChildren(...lines.map(m => {
+    const li = document.createElement("li");
+    li.className = m.who;
+    li.textContent = m.text;
+    return li;
+  }));
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+let markerKey = "";
+function renderCalib(c, idle) {
+  set("lensinfo", `${c.lens_photos} of at least 15 photos. ${c.lens ? "Done" : "Not done"}${c.lens_rms == null ? "" : ", error " + Number(c.lens_rms).toFixed(2) + " px"}`);
+  set("tableinfo", (c.table ? "Done" : "Not done") + (c.table_error_mm == null ? "" : ", error " + fmt(c.table_error_mm, "mm")));
+  set("robotinfo", (c.robot ? "Done" : "Not done") + (c.robot_error_mm == null ? "" : ", error " + fmt(c.robot_error_mm, "mm")));
+  const key = JSON.stringify(c.markers);
+  if (key !== markerKey) {
+    markerKey = key;
+    $("markers").replaceChildren(...c.markers.map(id => {
+      const row = document.createElement("div"), button = document.createElement("button"), pos = document.createElement("span");
+      row.className = "row";
+      button.type = "button";
+      button.textContent = "Pointer is on marker " + id;
+      button.disabled = !idle;
+      button.onclick = () => post("calib_touch", {marker: id});
+      pos.className = "num muted";
+      pos.dataset.marker = id;
+      row.append(button, pos);
+      return row;
+    }));
+  }
+  for (const span of $("markers").querySelectorAll("span")) {
+    const p = c.touched[span.dataset.marker];
+    const text = p ? `X ${fmt(p[0])}, Y ${fmt(p[1])}, Z ${fmt(p[2])} mm` : "Not recorded";
+    if (span.textContent !== text) span.textContent = text;
+  }
+}
+
+// [cheesecake] Unticked items stay in the list but their boxes leave the picture
+const hiddenItems = new Set();
+let scanning = false, foundKey = null;
+function renderFound(s, idle) {
+  if (!$("scanitems").value && document.activeElement !== $("scanitems") && !$("scanitems").dataset.used) {
+    $("scanitems").value = (s.scan_items || []).join(", ");
+    $("scanitems").dataset.used = "1";
+  }
+  $("scango").disabled = !idle || scanning || !s.camera_ok;
+  const f = s.found;
+  set("scaninfo", scanning && !f ? "Scanning. The first scan takes about a minute." : !f ? "Not scanned yet" : f.items.length ? `Scanned at ${f.t}. Tick what to show in the picture.` : `Scanned at ${f.t}. Nothing found.`);
+  const objects = $("showobjects").checked, coords = $("showcoords").checked;
+  $("showdepth").disabled = s.depth_backend === "fixed";
+  $("coordinfo").hidden = !coords;
+  set("coordinfo", !f ? "Scan first to get coordinates." : f.place_error ? "No coordinates: " + f.place_error
+    : f.frame === "robot" ? (f.rough ? "Rough position from the table markers, not calibrated. " : "") + "Robot coordinates in mm, at the time of the scan."
+    : f.frame === "camera" ? `Rough estimate in mm from the camera, at the time of the scan. X right, Y down, Z away from the lens. Put all four table markers in view to map items onto the setup.`
+    : "Nothing found, so no coordinates.");
+  const key = JSON.stringify([f, [...hiddenItems], objects, coords]);
+  if (key === foundKey) return;
+  const before = foundKey && JSON.stringify(JSON.parse(foundKey)[0]);
+  foundKey = key;
+  const groups = new Map();
+  for (const i of f ? f.items : []) groups.set(i.label, [...(groups.get(i.label) || []), i]);
+  if (before !== JSON.stringify(f)) $("found_list").replaceChildren(...[...groups].map(([label, all]) => {
+    const li = document.createElement("li"), row = document.createElement("label"), box = document.createElement("input"), where = document.createElement("span");
+    box.type = "checkbox";
+    box.checked = !hiddenItems.has(label);
+    box.onchange = () => { hiddenItems[box.checked ? "delete" : "add"](label); render(); };
+    where.className = "muted num";
+    where.textContent = all.map(i => `#${i.id}` + (i.at ? ` X ${Math.round(i.at[0])}, Y ${Math.round(i.at[1])}, Z ${Math.round(i.at[2])}` : "")).join("; ");
+    row.append(box, label, where);
+    li.append(row);
+    return li;
+  }));
+  const svg = $("boxes");
+  if (f) svg.setAttribute("viewBox", `0 0 ${f.size[0]} ${f.size[1]}`);
+  svg.replaceChildren(...(f ? f.items : []).filter(i => !hiddenItems.has(i.label)).flatMap(i => {
+    const out = [];
+    const [x1, y1, x2, y2] = i.box, r = document.createElementNS(NS, "rect"), t = document.createElementNS(NS, "text");
+    for (const [k, v] of Object.entries({x: x1, y: y1, width: x2 - x1, height: y2 - y1})) r.setAttribute(k, v);
+    t.setAttribute("x", x1); t.setAttribute("y", y1 < 32 ? y1 + 26 : y1 - 8);
+    t.textContent = `#${i.id} ${i.label}`;
+    if (objects) out.push(r, t);
+    if (coords && i.at) {
+      const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, dot = document.createElementNS(NS, "circle");
+      for (const [k, v] of Object.entries({class: "dot", cx, cy, r: 6})) dot.setAttribute(k, v);
+      out.push(dot);
+      const [x, y, z] = i.at.map(Math.round), right = cx > f.size[0] - 220;
+      [`X ${x}  Y ${y}`, `Z ${z}`].forEach((line, n) => {
+        const p = document.createElementNS(NS, "text");
+        for (const [k, v] of Object.entries({class: "at", x: right ? cx - 12 : cx + 12, y: cy + 8 + n * 26, "text-anchor": right ? "end" : "start"})) p.setAttribute(k, v);
+        p.textContent = line;
+        out.push(p);
+      });
+    }
+    return out;
+  }));
+  if (coords && f && f.frame === "camera") {
+    // [cheesecake] Where X and Y are 0
+    const c = document.createElementNS(NS, "path"), [w, h] = f.size;
+    c.setAttribute("d", `M${w / 2 - 14} ${h / 2}h28M${w / 2} ${h / 2 - 14}v28`);
+    svg.append(c);
+  }
+}
+
+let logKey = "";
+function renderLog(log) {
+  const key = JSON.stringify(log);
+  if (key === logKey) return;
+  logKey = key;
+  const box = $("log");
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 20;
+  box.replaceChildren(...log.map(entry => {
+    const li = document.createElement("li");
+    const at = document.createElement("time"), text = document.createElement("span");
+    at.textContent = entry.t;
+    text.textContent = entry.text;
+    if (entry.bad) text.className = "bad";
+    li.append(at, text);
+    return li;
+  }));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+const span = s => s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s";
+// [cheesecake] No value = the moving bar for work that cannot be measured
+const fillBar = (bar, done) => { if (done === null) bar.removeAttribute("value"); else bar.value = done; };
+let stageKey = "";
+function renderProgress(p, step) {
+  $("job").hidden = !(online && p && p.state === "running");
+  $("stagebox").hidden = !p;
+  if (!p) return;
+  set("jobtext", p.title + (step ? ": " + step : ""));
+  set("jobleft", Math.round(p.done * 100) + "%, about " + span(p.left_s || 0) + " left");
+  fillBar($("jobbar"), p.done);
+  set("stagetitle", p.title + ": " + (p.state === "running" ? span(p.gone_s) + " so far" : p.state + " after " + span(p.gone_s)));
+  const names = p.stages.map(s => s.name).join();
+  if (names !== stageKey) {
+    stageKey = names;
+    $("stages").replaceChildren(...p.stages.map(s => {
+      const li = document.createElement("li"), name = document.createElement("span"), bar = document.createElement("progress"), took = document.createElement("span");
+      name.textContent = s.name;
+      bar.max = 1;
+      bar.setAttribute("aria-label", s.name);
+      li.append(name, bar, took);
+      return li;
+    }));
+  }
+  p.stages.forEach((s, i) => {
+    const [, bar, took] = $("stages").children[i].children;
+    const live = s.started && p.state === "running";
+    fillBar(bar, s.done === null && !live ? 0 : s.done);
+    const text = s.done === 1 ? (s.took_s ? s.took_s + " s" : "Done") : !s.started ? "Waiting" : p.state !== "running" ? p.state[0].toUpperCase() + p.state.slice(1) : s.done === null ? "Working" : Math.round(s.done * 100) + "%";
+    if (took.textContent !== text) took.textContent = text;
+  });
+}
+
+let lowSending = false, holdSending = false, methodSending = false, smartSending = false;
+let cameraNow = null, cameraOk = null;
+async function listCameras() {
+  try {
+    const res = await fetch("/api/cameras", {signal: AbortSignal.timeout(5000)});
+    if (!res.ok) return null;
+    const d = await res.json(), here = d.cameras.some(c => c.index === d.index && (c.name === cameraNow || !cameraNow || d.cameras.length === 1));
+    const all = here ? d.cameras : [{index: -1, name: (cameraNow || "Camera") + " (not connected)"}, ...d.cameras];
+    $("cameras").replaceChildren(...all.map(c => new Option(c.name, c.index)));
+    $("cameras").value = here ? d.index : -1;
+    return d;
+  } catch { return null; }
+}
+async function useCamera(index) {
+  if (index >= 0) await post("use_camera", {index});
+  await listCameras();
+}
+
+function showCamera(ok) {
+  if (!ok) frameKey = null;
+  $("frame").hidden = !ok;
+  $("nocam").hidden = ok;
+}
+
+// [cheesecake] Set while the still plan picture on screen is this plan's and state's
+let frameKey = null;
+async function frames() {
+  const id = planId(), key = id && STILL.includes(status.state) && status.state !== "picking" ? id + ":" + status.state : null;
+  if (!document.hidden && document.body.dataset.mode !== "output" && !(key && key === frameKey)) try {
+    const res = await fetch("/api/frame.jpg", {signal: AbortSignal.timeout(3000)});
+    if (!res.ok) throw new Error();
+    const url = URL.createObjectURL(await res.blob());
+    const img = $("frame"), old = img.src;
+    img.src = url;
+    try { await img.decode(); }
+    finally { if (old.startsWith("blob:")) URL.revokeObjectURL(old); }
+    showCamera(true);
+    frameKey = key;
+  } catch {
+    showCamera(false);
+  }
+  setTimeout(frames, 200);
+}
+
+let depthOn = 0;
+async function depthFrames(run) {
+  while (run === depthOn) {
+    try {
+      const res = await fetch("/api/depth.jpg", {signal: AbortSignal.timeout(120000)});
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "No depth picture");
+      const url = URL.createObjectURL(await res.blob());
+      if (run !== depthOn) { URL.revokeObjectURL(url); return; }
+      const img = $("depth"), old = img.src;
+      img.src = url;
+      try { await img.decode(); }
+      finally { if (old.startsWith("blob:")) URL.revokeObjectURL(old); }
+      if (run !== depthOn) return;
+      set("near", (res.headers.get("X-Near") / 1000).toFixed(2) + " m");
+      set("far", (res.headers.get("X-Far") / 1000).toFixed(2) + " m");
+      set("depthinfo", "");
+      img.hidden = $("depthkey").hidden = false;
+    } catch (e) {
+      if (run !== depthOn) return;
+      set("depthinfo", e.message);
+      // [cheesecake] An old depth picture over a live one would mislead
+      if (e.message !== "Depth is busy") $("depth").hidden = $("depthkey").hidden = true;
+    }
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+function depthChanged() {
+  const on = $("showdepth").checked && document.body.dataset.mode === "debug";
+  depthOn++;
+  $("depth").hidden = $("depthkey").hidden = true;
+  set("depthinfo", on ? "Measuring depth. The first picture takes longer." : "");
+  if (on) depthFrames(depthOn);
+}
+$("showdepth").onchange = depthChanged;
+// [cheesecake] Finger data: only while Debug is visible, one request at a time
+const JOINTS = ["Thumb bend", "Thumb turn", "Index", "Middle", "Ring", "Little"];
+const FINGERS = [["Thumb", 0], ["Index", 2], ["Middle", 3], ["Ring", 4], ["Little", 5]];
+let fingers = null, fingerTimer = 0, fingerBusy = false, presetKey = "", limitSet = false;
+const debugShown = () => document.body.dataset.mode === "debug" && !document.hidden;
+
+async function pollFingers() {
+  if (fingerBusy) return;
+  clearTimeout(fingerTimer);
+  if (!debugShown()) { fingers = null; return; }
+  fingerBusy = true;
+  let data = null;
+  try {
+    const res = await fetch("/api/fingers", {signal: AbortSignal.timeout(3000)});
+    if (res.ok) data = await res.json();
+  } catch {}
+  fingerBusy = false;
+  fingers = debugShown() ? data : null;
+  if (debugShown()) fingerTimer = setTimeout(pollFingers, 400);
+  render();
+}
+document.addEventListener("visibilitychange", pollFingers);
+
+JOINTS.forEach((name, i) => {
+  const row = document.createElement("label"), input = document.createElement("input"), out = document.createElement("output"), id = "j" + i;
+  row.className = "joint";
+  input.id = id;
+  input.type = "range";
+  input.min = 0;
+  input.max = 100;
+  input.value = 0;
+  out.id = id + "out";
+  input.oninput = () => { dragging.add(id); set(id + "out", input.value + "%"); };
+  input.onchange = async () => {
+    await move("finger", {joint: i, percent: Number(input.value), speed: Number($("fspeed").value)});
+    dragging.delete(id);
+    render();
+  };
+  input.onblur = () => dragging.delete(id);
+  row.append(name, input, out);
+  $("joints").append(row);
+});
+
+FINGERS.forEach(([name], i) => {
+  const row = document.createElement("div"), label = document.createElement("span"), bar = document.createElement("div");
+  const fill = document.createElement("div"), mark = document.createElement("div"), force = document.createElement("output"), note = document.createElement("span");
+  row.className = "force";
+  label.textContent = name;
+  bar.className = "track";
+  fill.className = "fill";
+  fill.id = "ff" + i;
+  mark.className = "mark";
+  mark.id = "fm" + i;
+  force.id = "fn" + i;
+  note.id = "fw" + i;
+  note.className = "muted";
+  bar.append(fill, mark);
+  row.append(label, bar, force, note);
+  $("forces").append(row);
+});
+
+function buildPresets(presets) {
+  $("presets").replaceChildren(...presets.map(p => {
+    const li = document.createElement("li"), text = document.createElement("span"), grip = document.createElement("button");
+    text.textContent = `${p.name}, ${p.from} to ${p.to} mm`;
+    grip.type = "button";
+    grip.className = "trygrip";
+    grip.textContent = "Try grip";
+    // [cheesecake] move() keeps Stop and polling free while the grip is pending
+    grip.onclick = () => move("grip", {preset: p.name, limit: Number($("limit").value)});
+    li.append(text, grip);
+    if (p.own) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "delpreset";
+      del.textContent = "Delete";
+      del.onclick = () => { if (confirm(`Delete the preset "${p.name}"?`)) post("presets_delete", {name: p.name}); };
+      li.append(del);
+    }
+    return li;
+  }));
+}
+
+function renderFingers(idle, ready, connected) {
+  const d = online ? fingers : null, hand = !!(d && d.positions);
+  const still = hand && !d.gripping && !d.zeroing, free = idle && still;
+  if (d && !limitSet) { $("limit").value = d.grip_n; limitSet = true; }
+  const limit = Number($("limit").value), scale = Math.max(1, limit * 2);
+  set("limitout", limit.toFixed(1) + " N");
+  for (const id of ["open", "grab", "pinch"]) $(id).disabled = !free;
+  const holds = !!(d && d.holding);
+  set("grab", holds ? "Tighten" : "Grab");
+  // [cheesecake] Only a palm grab can be tightened
+  if (holds) { $("pinch").disabled = true; if (!d.tighten) $("grab").disabled = true; }
+  $("zero_touch").disabled = !idle || !still;
+  JOINTS.forEach((_, i) => {
+    const id = "j" + i;
+    if (dragging.has(id)) return;
+    $(id).disabled = !free;
+    if (hand) $(id).value = Math.round(d.positions[i] / 10);
+    set(id + "out", hand ? $(id).value + "%" : "-");
+  });
+  FINGERS.forEach(([, joint], i) => {
+    const t = d && d.touch && d.touch[i];
+    $("ff" + i).style.width = (t ? Math.min(100, t.force / scale * 100) : 0) + "%";
+    $("ff" + i).classList.toggle("over", !!t && t.force > limit * 1.5);
+    $("fm" + i).style.left = limit / scale * 100 + "%";
+    set("fn" + i, t ? t.force.toFixed(2) + " N" : "-");
+    set("fw" + i, t && !t.ok ? "status " + t.status : (d && d.grip && d.grip[joint]) || "");
+  });
+  // [cheesecake] Grips use thumb, index and middle, the other sensors do not lock them
+  const bad = ((d && d.touch) || []).map((t, i) => t.ok || i > 2 ? "" : FINGERS[i][0]).filter(Boolean);
+  const note = (id, text) => { $(id).hidden = !text; set(id, text); };
+  note("handerr", (d && d.error) || "");
+  note("toucherr", (d && d.touch_error) || "");
+  note("handwhy", !d ? (online ? "No finger data" : "") : !d.positions ? "No hand" : d.zeroing ? "Zeroing. Keep everything off the fingers." : d.gripping ? "Closing" : bad.length ? `Grip is locked by: ${bad.join(", ")}. Open, keep the fingers clear, press Zero sensors.` : "");
+
+  // [cheesecake] Rebuilt only on change, so a click is not lost to the poll
+  const presets = (d && d.presets) || [], key = JSON.stringify(presets);
+  if (key !== presetKey) { presetKey = key; buildPresets(presets); }
+  for (const b of document.querySelectorAll(".trygrip")) b.disabled = !free || !d.touch || bad.length > 0;
+  for (const b of document.querySelectorAll(".delpreset")) b.disabled = !idle;
+  $("precord").disabled = !idle || !still;
+  if (d && d.max_width) $("pfrom").max = $("pto").max = d.max_width;
+
+  const bar = d && d.barrier;
+  set("barrier", !bar ? "Lowest arm Z: -" : `Lowest arm Z: ${fmt(bar.z, "mm")}, ` + (bar.set ? "set by you" : bar.capped ? "until you set it here or turn Low grip on" : `calculated (${fmt(bar.gap, "mm")} gap)`));
+  const finding = !!(bar && bar.finding);
+  $("findbox").hidden = !finding;
+  set("findlow", finding ? "Cancel" : "Find lowest point");
+  $("findlow").disabled = !(finding ? idle : ready && bar);
+  for (const b of document.querySelectorAll("[data-dz]")) b.disabled = !ready;
+  $("barrierhere").disabled = !idle || !bar || !connected;
+  $("barriercalc").disabled = !idle || !bar || !bar.set;
+}
+
+function setMode(mode) {
+  document.body.dataset.mode = mode;
+  history.replaceState(null, "", "#" + mode);
+  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+  depthChanged();
+  pollFingers();
+  // [cheesecake] A hidden list cannot scroll, so go to the newest line on opening
+  $("log").scrollTop = $("log").scrollHeight;
+}
+for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => setMode(b.dataset.mode);
+
+$("showobjects").onchange = $("showcoords").onchange = render;
+
+for (const axis of AXES) {
+  const name = axis.toUpperCase();
+  const row = document.createElement("div");
+  row.className = "jog";
+  const button = sign => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name + (sign > 0 ? " +" : " \u2212");
+    b.setAttribute("aria-label", name + (sign > 0 ? " plus" : " minus"));
+    b.onclick = () => move("step", {axis, amount: sign * Number($(axis === "r" ? "deg" : "mm").value)});
+    return b;
+  };
+  const label = document.createElement("strong"), pose = document.createElement("output");
+  label.textContent = name;
+  pose.id = "pose-" + axis;
+  pose.className = "num";
+  pose.setAttribute("aria-live", "off");
+  row.append(label, button(-1), pose, button(1));
+  $("jog").append(row);
+}
+
+$("stop").onclick = stop;
+$("enable").onclick = () => post("enable");
+$("disable").onclick = () => post("disable");
+$("reset").onclick = async () => {
+  resetting = true;
+  set("reply", "Resetting the arm");
+  const done = await post("reset");
+  resetting = false;
+  if (done) set("reply", "Reset done. Motors are off, press Enable");
+  render();
+};
+$("home").onclick = () => move("home");
+$("pick").onclick = () => move("confirm");
+$("cancel").onclick = () => post("cancel");
+$("ignorered").onclick = () => ignore(null, true);
+$("open").onclick = () => move("hand", {closed: 0});
+$("grab").onclick = () => move("close_hand", {how: "grab"});
+$("pinch").onclick = () => move("close_hand", {how: "pinch"});
+$("letgo").onclick = () => { if (confirm("The item drops when the hand opens. Hold it yourself first. Open the hand now?")) move("hand", {closed: 0}); };
+$("zero_touch").onclick = () => post("zero_touch");
+$("fspeed").oninput = () => set("fspeedout", $("fspeed").value + "%");
+$("limit").oninput = render;
+$("barrierhere").onclick = () => { if (confirm("The arm's height now becomes the lowest it may ever go. Set the barrier here?")) post("barrier", {here: true}); };
+$("findlow").onclick = async () => { await move("find_lowest", {on: !(fingers && fingers.barrier.finding)}); pollFingers(); };
+for (const b of document.querySelectorAll("[data-dz]")) b.onclick = () => move("step", {axis: "z", amount: Number(b.dataset.dz)});
+$("barriercalc").onclick = () => post("barrier", {here: false});
+$("record").onsubmit = e => {
+  e.preventDefault();
+  const name = $("pname").value.trim();
+  if (!name) { set("reply", "Type a name for the preset"); return; }
+  const old = ((fingers && fingers.presets) || []).some(p => p.name === name);
+  if (old && !confirm(`Replace the preset "${name}"?`)) return;
+  post("presets", {name, from: $("pfrom").valueAsNumber, to: $("pto").valueAsNumber});
+};
+$("photo").onclick = () => post("calib_photo");
+$("lens").onclick = () => post("calib_lens");
+$("clear").onclick = () => post("calib_clear_photos");
+$("cameras").onchange = () => useCamera(Number($("cameras").value));
+// [cheesecake] Looks for newly plugged cameras, then opens the chosen one again
+$("refreshcam").onclick = async () => {
+  await listCameras();
+  if (status.arm_backend && status.camera !== "Simulated camera") await useCamera(Number($("cameras").value));
+};
+$("low").onchange = async () => {
+  lowSending = true;
+  try { await post("low_grip", {on: $("low").checked}); }
+  finally { lowSending = false; render(); }
+};
+$("method").onchange = async () => {
+  // [cheesecake] A waiting plan is made again, picking waits for it
+  methodSending = replanning = true;
+  palmError = "";
+  render();
+  try { await post("tune", {values: {grab: Number($("method").value)}}); }
+  finally { methodSending = false; replanning = !!(tuneTimer || tuneBody || looking); render(); }
+};
+$("holdcheck").onchange = async () => {
+  holdSending = true;
+  try { await post("tune", {values: {check_hold: Number($("holdcheck").checked)}}); }
+  finally { holdSending = false; render(); }
+};
+$("smart").onchange = async () => {
+  smartSending = replanning = true;
+  render();
+  try { await post("tune", {values: {learned: Number($("smart").checked)}}); }
+  finally { smartSending = false; replanning = !!(tuneTimer || tuneBody || looking); render(); }
+};
+$("learn").onclick = () => move("learn_camera");
+$("table").onclick = () => post("calib_table");
+$("robot").onclick = () => post("calib_robot");
+
+$("fill").onclick = () => setPreview(null);
+$("go").onclick = () => { if (preview) move("goto", Object.fromEntries(AXES.map((a, i) => [a, preview[i]]))); };
+for (const a of AXES) $("g" + a).oninput = () => {
+  const pose = AXES.map(k => $("g" + k).valueAsNumber);
+  if (pose.every(Number.isFinite)) setPreview(pose);
+  // [cheesecake] What the boxes say and what Move sends must agree
+  if (!pose.every(Number.isFinite) || dragNote) { const note = dragNote || "Fill in X, Y, Z and R"; if (view3d) view3d.setPreview(null); preview = null; dragNote = note; render(); }
+};
+$("look").onchange = () => { if (view3d) view3d.view($("look").value); };
+
+$("speed").oninput = () => {
+  dragging.add("speed");
+  set("speedout", $("speed").value + "%");
+};
+$("speed").onchange = async () => {
+  await post("set_speed", {percent: Number($("speed").value)});
+  dragging.delete("speed");
+  render();
+};
+$("speed").onblur = () => dragging.delete("speed");
+
+let waiting = 0;
+$("command").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  if (text.toLowerCase() === "stop") return stop();
+  set("reply", "");
+  waiting++;
+  await post("chat", {text});
+  waiting--;
+  render();
+};
+
+$("scan").onsubmit = async e => {
+  e.preventDefault();
+  const items = $("scanitems").value.split(",").map(t => t.trim()).filter(Boolean);
+  if (!items.length) { set("reply", "Type at least one item to look for"); return; }
+  scanning = true;
+  const ok = await post("scan", {items});
+  scanning = false;
+  render();
+  if (!ok) $("keep").checked = false;
+  else if ($("keep").checked) setTimeout(rescan, 500);
+};
+
+function rescan() {
+  if (!$("keep").checked || scanning) return;
+  if (document.body.dataset.mode === "debug" && !document.hidden && !$("scango").disabled) $("scan").requestSubmit();
+  else setTimeout(rescan, 1000);
+}
+$("keep").onchange = rescan;
+
+let recording = null;
+async function startRecording() {
+  if (recording || $("talk").disabled) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    set("reply", "The microphone is not available. Open the panel at http://127.0.0.1 or http://localhost.");
+    return;
+  }
+  const mine = recording = {recorder: null, dropped: false};
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  } catch (e) {
+    if (recording === mine) recording = null;
+    set("reply", e.name === "NotAllowedError"
+      ? "The microphone is blocked. Allow it in the browser's site settings, then try again."
+      : "Could not open the microphone: " + e.message);
+    return;
+  }
+  const release = () => stream.getTracks().forEach(t => t.stop());
+  if (recording !== mine) { release(); return; }
+  const chunks = [];
+  const recorder = mine.recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = async () => {
+    release();
+    if (mine.dropped) return;
+    set("reply", "");
+    waiting++;
+    const blob = new Blob(chunks, {type: recorder.mimeType});
+    const data = await post("voice", blob, blob.type || "application/octet-stream");
+    waiting--;
+    render();
+  };
+  recorder.start();
+  $("talk").classList.add("recording");
+  set("talk", "Release to send");
+  setTimeout(() => { if (recording === mine) stopRecording(); }, 30000);
+}
+
+function stopRecording() {
+  const current = recording;
+  recording = null;
+  $("talk").classList.remove("recording");
+  set("talk", "Hold to talk");
+  if (current && current.recorder) current.recorder.stop();
+}
+
+function dropRecording() {
+  if (recording) recording.dropped = true;
+  stopRecording();
+}
+
+$("talk").onpointerdown = e => {
+  if (e.button !== 0) return;
+  $("talk").setPointerCapture(e.pointerId);
+  startRecording();
+};
+$("talk").onpointerup = stopRecording;
+$("talk").onpointercancel = stopRecording;
+$("talk").oncontextmenu = e => e.preventDefault();
+$("talk").onkeydown = e => {
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  if (!e.repeat) startRecording();
+};
+$("talk").onkeyup = e => { if (e.key === " " || e.key === "Enter") stopRecording(); };
+window.addEventListener("blur", stopRecording);
+
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (!e.repeat) stop();
+  } else if (e.repeat && e.key === "Enter" && e.target.tagName === "BUTTON") {
+    e.preventDefault();
+  }
+}, true);
+
+setMode(["debug", "output"].find(m => location.hash === "#" + m) || "operate");
+render();
+poll();
+frames();
+</script>
+<script type="importmap">{"imports": {"three": "/static/vendor/three/three.module.min.js", "three/addons/": "/static/vendor/three/addons/"}}</script>
+<script type="module">
+// [cheesecake] Separate script: if 3D fails, Stop and the controls still work
+try {
+  const { Robot3D } = await import("/static/robot3d.js");
+  const v = new Robot3D($("view"));
+  await v.load("/static/model/robot.glb");
+  while (!status) await new Promise(r => setTimeout(r, 100));
+  v.setMount(status.mount);
+  v.enableDrag(status.workspace, previewMoved);
+  v.view("area");
+  view3d = v;
+  $("viewnote").hidden = true;
+  render();
+} catch (e) { set("viewnote", "3D view failed: " + e.message); $("viewnote").hidden = false; }
+</script>
+</body>
+</html>

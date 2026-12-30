@@ -4,9 +4,9 @@ import cv2
 import numpy as np
 import pytest
 
-from jamesarm.experimental import SideWorld
-from jamesarm.grasp import GraspError, item_outline
-from jamesarm.shape import fit_item
+from grabby.experimental import SideWorld
+from grabby.grasp import GraspError, item_outline
+from grabby.shape import fit_item
 
 ITEMS = {
     "square": [("cuboid", (50, 50, 130))],

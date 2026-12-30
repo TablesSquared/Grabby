@@ -3,8 +3,8 @@ import time
 import numpy as np
 import pytest
 
-from jamesarm import camera, config, session
-from jamesarm.session import Session
+from grabby import camera, config, session
+from grabby.session import Session
 
 
 class Plug:

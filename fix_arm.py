@@ -62,7 +62,7 @@ def in_the_way():
     # [cheesecake] The arm's command port takes one program at a time
     try:
         socket.create_connection(("127.0.0.1", 8420), 0.5).close()
-        found.append("JamesArm (Ctrl+C in its terminal)")
+        found.append("Grabby (Ctrl+C in its terminal)")
     except OSError:
         pass
     if "dobotstudio" in subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout.lower():
@@ -71,7 +71,7 @@ def in_the_way():
 
 
 def done():
-    print("FIXED. The arm answers. Leave it switched on and start JamesArm.")
+    print("FIXED. The arm answers. Leave it switched on and start Grabby.")
     sys.exit(0)
 
 

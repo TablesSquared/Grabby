@@ -87,7 +87,7 @@ pick:
   travel_z: 150           # flange height when crossing the table
   confirm: true           # ask before moving
 
-# [cheesecake] Look once, map, plan, then move: python -m jamesarm experimental
+# [cheesecake] Look once, map, plan, then move: python -m grabby experimental
 experimental:
   tool_below: 28          # suction cup below the flange, 0 once it is taken off
   clearance: 20           # table barrier: lowest part of the hand above the table. A slider in Debug
@@ -95,6 +95,7 @@ experimental:
   hold: true              # keep holding after the lift. false = put it down in the bin
   grab: 1                 # items 48 mm and wider: 1 = against the palm, 0 = pinched with the fingertips (grips: pinch). Also on the page
   check_hold: 1           # after closing, test if the hand holds the item, open and try again if not. 0 = never open by itself. Also a tick box on the page
+  learned: 0              # 1 = grasps adjusted by what was learned in simulation (training/). Also a tick box on the page
   scans: 5                # pictures taken at every look beside the item
   grip_up: 0              # hold items this much higher, mm. A slider in Debug
   slide: 40               # sideways move onto the item

@@ -8,15 +8,15 @@ import cv2
 import numpy as np
 import pytest
 
-from jamesarm import experimental, grasp
-from jamesarm.grasp import GraspError  # noqa: E402
-from jamesarm.experimental import Experimental
-from jamesarm.grip import choose
-from jamesarm.side_grasp import flange_at, frame, in_the_way, plan_grasp, shapes
-from jamesarm.markerless import arm_seen
-from jamesarm.rimfit import find_again, fit_round
-from jamesarm.session import Busy, SessionError
-from jamesarm.visual import arm_points
+from grabby import experimental, grasp
+from grabby.grasp import GraspError  # noqa: E402
+from grabby.experimental import Experimental
+from grabby.grip import choose
+from grabby.side_grasp import flange_at, frame, in_the_way, plan_grasp, shapes
+from grabby.markerless import arm_seen
+from grabby.rimfit import find_again, fit_round
+from grabby.session import Busy, SessionError
+from grabby.visual import arm_points
 
 from test_session import wait
 
@@ -411,12 +411,12 @@ def test_a_miss_is_tried_once_more_from_new_pictures(s, monkeypatch):
     plan_for(s, "green", hold=True)
     real, tries = s._grip, []
 
-    def grip(gen, preset, limit=None):
+    def grip(gen, preset, limit=None, nudge=None):
         tries.append(1)
         if len(tries) == 1:
             s.world.objects["green"]["pos"] += (8.0, 14.0, 0.0)
             return False
-        return real(gen, preset, limit)
+        return real(gen, preset, limit, nudge)
 
     monkeypatch.setattr(s, "_grip", grip)
     s.confirm()
@@ -815,3 +815,27 @@ def test_reset_keeps_the_barrier(s):
     s.find_lowest(True)
     s.reset()
     assert not s.lowering and s.cfg["arm"]["barrier"] == floor and not s.arm.state().enabled
+
+
+def test_learned_grasp_is_off_until_trained_and_then_changes_the_plan(s, monkeypatch):
+    s.policy, s.cfg["experimental"]["hold"] = None, True
+    assert s.status()["experimental"]["smart"] == {"on": False, "ready": False}
+    with pytest.raises(SessionError, match="Nothing is learned"):
+        s.tune({"learned": 1})
+    s.pick("green box")
+    assert wait(s, "confirm", "failed") == "confirm", s.message
+    usual = s.target.poses["moves"][2][2]
+    assert s.target.poses["nudge"] is None
+
+    class Fixed:
+        act = staticmethod(lambda x: np.array([0.3, 0, 0, -0.5, 0, 0, 0]))
+
+    s.policy = Fixed
+    s.tune({"learned": 1})
+    assert s.state == "confirm" and "Learned grasp" in s.message
+    assert s.target.poses["moves"][2][2] != usual and s.target.poses["nudge"].turn == -75
+    seen, real = [], experimental.preset_grip
+    monkeypatch.setattr(experimental, "preset_grip", lambda *a: seen.append(a[-1]) or real(*a))
+    s.confirm()
+    assert wait(s, "idle", "failed") == "idle", s.message
+    assert seen[0].turn == -75 and s.world.held[0] == "green"

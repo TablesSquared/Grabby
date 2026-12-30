@@ -1,4 +1,4 @@
-# [cheesecake] Run by hand against ros2 launch jamesarm_ros + tests/fake_mg400.py, never a real arm
+# [cheesecake] Run by hand against ros2 launch grabby_ros + tests/fake_mg400.py, never a real arm
 import json
 import sys
 import time
@@ -10,8 +10,8 @@ from std_srvs.srv import Trigger
 rclpy.init()
 n = rclpy.create_node("e2e")
 last = {}
-n.create_subscription(String, "/jamesarm/status", lambda m: last.update(json.loads(m.data)), 10)
-pub = n.create_publisher(String, "/jamesarm/command", 10)
+n.create_subscription(String, "/grabby/status", lambda m: last.update(json.loads(m.data)), 10)
+pub = n.create_publisher(String, "/grabby/command", 10)
 
 
 def until(test, what, seconds=60):
@@ -25,7 +25,7 @@ def until(test, what, seconds=60):
 
 
 def call(name):
-    c = n.create_client(Trigger, f"/jamesarm/{name}")
+    c = n.create_client(Trigger, f"/grabby/{name}")
     assert c.wait_for_service(20), name
     t = time.time()
     f = c.call_async(Trigger.Request())

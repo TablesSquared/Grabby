@@ -1,5 +1,5 @@
 # [cheesecake] Real camera and detector, arm and hand stay simulated:
-# [cheesecake] python -m jamesarm --config camera.yaml run
+# [cheesecake] python -m grabby --config camera.yaml run
 camera: {backend: usb, index: 1, name: LifeCam}
 locate: {backend: owl}
 depth: {backend: model}

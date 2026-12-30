@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from jamesarm.kinematics import fk, ik  # noqa: E402
+from grabby.kinematics import fk, ik  # noqa: E402
 
 COMMAND = re.compile(rb"\s*([A-Za-z_]\w*)\(([^)]*)\)")
 MOVES = ("MovJ", "MovL", "MovJIO", "MovLIO")
